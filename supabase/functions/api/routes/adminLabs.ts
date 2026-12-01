@@ -176,6 +176,7 @@ adminLabRoutes.post("/admin/patients/:patientId/lab/credit", async (c) => {
     await tx`insert into audit_log (patient_id, actor_id, action) values (${p.id}, ${me.id}, ${`Blood tests marked paid outside the app (${ref})`})`;
   });
   await links.cancelOpen(sql, p.id, "LAB_BOOKING");
+  await links.cancelOpen(sql, p.id, "CARE_PACKAGE");
   return ok(c, null, "Marked paid. Their blood test can be booked now, at no charge.");
 });
 

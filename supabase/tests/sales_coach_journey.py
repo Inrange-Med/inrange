@@ -212,6 +212,27 @@ def main():
     got = b["data"][0] if s == 200 and b["data"] else {}
     step("a new sign-up is given to a salesperson by itself, not called yet, with the time to call by",
          got.get("salespersonId") and got.get("status") is None and got.get("callBy"), b)
+    # a number given on the free check is a lead before any code is entered, with what they answered
+    typed = f"980009{RUN}"
+    s, b = call("POST", "/api/leads", None, {"mobile": typed, "firstName": "Typed", "lastName": "Only", "email": "typed@example.com", "consent": True,
+                "firstStep": "LAB", "answers": {"gender": "Female", "ageYears": 41, "heightCm": 160, "weightKg": 82, "weightLossExperience": ["SELF_DIET"],
+                                                 "noConditions": False, "conditions": [{"code": "T2D"}]}})
+    step("the free check hands over a number with consent", s == 200, b)
+    s, b = call("GET", f"/api/sales/patients?q={typed}", admin)
+    got = b["data"][0] if s == 200 and b["data"] else {}
+    step("it is a lead at once: named, not verified, with its answers, the Nano plan not paid, to be called",
+         got.get("name") == "Typed Only" and got.get("verified") is False and got.get("age") == 41 and got.get("bmi") == 32
+         and got.get("conditions") == "Type 2 diabetes" and got.get("firstStep") == "LAB" and got.get("nanoPaid") is False
+         and got.get("stage") == "NEW" and got.get("callBy") and got.get("salespersonId"), got)
+    typed_id = got.get("id")
+    s, b = call("POST", f"/api/sales/patients/{typed_id}/nano-link", admin)
+    step("a payment link for the Nano plan is made", s == 200 and b["data"]["url"].startswith("http") and b["data"]["amountRupees"] > 0, b)
+    d = call("GET", f"/api/sales/patients/{typed_id}", admin)[1]["data"]
+    step("the lead shows the link waiting", d["nanoLink"] and d["nanoLink"]["status"] == "CREATED" and d["lead"]["nanoLinkAt"] and d["nano"]["priceRupees"] == b["data"]["amountRupees"], d.get("nanoLink"))
+    s, b = call("POST", f"/api/sales/payment-links/{d['nanoLink']['id']}/cancel", admin)
+    step("and it can be withdrawn", s == 200 and call("GET", f"/api/sales/patients/{typed_id}", admin)[1]["data"]["nanoLink"] is None, b)
+    s, b = call("POST", "/api/leads", None, {"mobile": typed, "consent": False})
+    step("without consent nothing is kept (and nothing is said)", s == 200, b)
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"newLeads": False})
     step("and new leads are switched off again", s == 200, b)
     s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller2, {"remark": "x"})

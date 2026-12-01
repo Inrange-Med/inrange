@@ -90,6 +90,15 @@ export async function makeSalesLink(patientId: string, form: LinkForm) {
   return { url: body.data!.url, message: body.message ?? "Link made" };
 }
 
+/** Makes the Nano plan's payment link (the first consultation and the blood tests). */
+export async function makeNanoLink(patientId: string) {
+  const body = await apiRequest<ApiEnvelope<{ url: string }>>(
+    `/api/sales/patients/${patientId}/nano-link`,
+    { method: "POST" },
+  );
+  return body.data!.url;
+}
+
 /** `check` asks Razorpay whether the link was paid; `cancel` withdraws it. Returns the server's words. */
 export async function actOnSalesLink(
   id: string,

@@ -14,6 +14,8 @@
 //   PUT  /sales/patients/:patientId/sale-form   { condition, programme, note } the sales form, after the payment
 //   POST /sales/patients/:patientId/payment-links  { planId, discountPercent?, coachPreference?, note? } makes the link;
 //                                               when it is paid the plan starts by itself
+//   POST /sales/patients/:patientId/nano-link   a payment link for the Nano plan (the first consultation and the
+//                                               blood tests), for a lead who has not paid; paid, they hold the credit
 //   POST /sales/payment-links/:id/check         asks Razorpay whether it was paid
 //   POST /sales/payment-links/:id/cancel        withdraws one nobody paid
 //   POST /sales/patients/:patientId/sale        { planId, paymentId, coachPreference?, note? }: a Razorpay payment
@@ -30,10 +32,13 @@ import { callLink } from "../lib/callLinks.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
 import { callBy } from "../lib/leads.ts";
+import { CONDITIONS, EXPERIENCES } from "./patient.ts";
 
 export const salesRoutes = new Hono();
 
-const name = sql`coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), pu.full_name, 'Patient ' || pu.id)`;
+// the name they gave: on the profile, else on the free check before the code (lead_captures)
+const name = sql`coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), pu.full_name,
+  (select nullif(trim(concat_ws(' ', c.data->>'firstName', c.data->>'lastName')), '') from lead_captures c where c.user_id = pu.id), 'No name yet')`;
 const iso = (col: string) => sql`to_char(${sql(col)} at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"')`;
 const starts = sql`to_char((s.slot_date + s.start_time), 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"')`;
 const ahead = sql`(s.slot_date + s.start_time) > (now() at time zone 'Asia/Kolkata') - interval '2 hours'`;
@@ -71,7 +76,7 @@ function stageOf(r: Record<string, any>) {
   if (r.nextCallAt) return "CONSULT_BOOKED";
   if (["UNDER_REVIEW", "APPROVED", "NOT_APPROVED"].includes(r.eligibilityStage)) return "REPORT_IN";
   if (["LAB_SCHEDULED", "SAMPLE_COLLECTED"].includes(r.eligibilityStage)) return "TEST_BOOKED";
-  if (r.labCredit) return "PAID";
+  if (r.labCredit || r.nanoPaid) return "PAID";
   return "NEW";
 }
 
@@ -82,9 +87,21 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
     ? opts.salespersonId === "none" ? sql`and pp.salesperson_id is null` : sql`and pp.salesperson_id = ${Number(opts.salespersonId) || 0}`
     : sql``;
   const rows = await sql`
-    select pu.id::text as id, ${name} as name, pu.mobile, pu.email, ${iso("pu.created_at")} as "createdAt",
-      pp.age_years as age, pp.gender,
-      case when pp.height_cm > 0 and pp.weight_kg > 0 then round((pp.weight_kg / ((pp.height_cm / 100.0) ^ 2))::numeric, 1)::float end as bmi,
+    select pu.id::text as id, ${name} as name, pu.mobile, coalesce(pu.email, nullif(cap.data->>'email', '')) as email, ${iso("pu.created_at")} as "createdAt",
+      -- how far they got: the number proven with the code, the onboarding step reached, and what they answered
+      -- (the profile once they are in; before that, what the free check kept)
+      exists (select 1 from auth_sessions a where a.user_id = pu.id) as verified,
+      pu.onboarding_completed as "onboardingDone", coalesce(pp.last_completed_step, 0) as "onboardingStep",
+      coalesce(pp.age_years, (cap.data->>'ageYears')::int) as age, coalesce(pp.gender, cap.data->>'gender') as gender,
+      coalesce(pp.height_cm, (cap.data->>'heightCm')::numeric)::float as "heightCm", coalesce(pp.weight_kg, (cap.data->>'weightKg')::numeric)::float as "weightKg",
+      case when pp.conditions is not null or pp.no_conditions then pp.conditions else cap.data->'conditions' end as "conditionList",
+      pp.conditions_text as "conditionsText", (pp.no_conditions or coalesce((cap.data->>'noConditions')::boolean, false)) as "noConditions",
+      case when cardinality(coalesce(pp.weight_loss_experience, '{}')) > 0 then to_jsonb(pp.weight_loss_experience) else cap.data->'experience' end as "experienceList",
+      cap.data->>'firstStep' as "firstStep",
+      -- the Nano plan: the first payment (the consultation and the blood tests), and a link sent for it
+      (coalesce(e.lab_credit, false) or coalesce(e.consultation_paid, false) or np.at is not null) as "nanoPaid", ${iso("np.at")} as "nanoPaidAt",
+      nl.amount_paise / 100 as "nanoLinkRupees", ${iso("nl.created_at")} as "nanoLinkAt",
+      to_char(lb.slot_date, 'YYYY-MM-DD') as "labOn",
       pp.salesperson, pp.salesperson_id::text as "salespersonId",
       (select string_agg(d.full_name, ', ' order by t.added_at, t.doctor_id) from care_team_doctors t
         join doctors d on d.id = t.doctor_id where t.patient_id = pu.id) as doctors,
@@ -102,10 +119,16 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
       ls.call_status as "callStatus", ls.reason, to_char(ls.follow_up_on, 'YYYY-MM-DD') as "followUpOn", ${iso("ls.created_at")} as "statusAt",
       lu.remark, ${iso("lu.created_at")} as "lastNoteAt", lu.notes::int as notes,
       (select to_char(max(l.created_at) at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') from payment_links l
-        where l.patient_id = pu.id and l.purpose = 'PLAN') as "lastLinkAt"
+        where l.patient_id = pu.id and l.purpose in ('PLAN', 'CARE_PACKAGE')) as "lastLinkAt"
     from users pu
     left join patient_profiles pp on pp.user_id = pu.id
     left join eligibility e on e.user_id = pu.id
+    left join lead_captures cap on cap.user_id = pu.id
+    left join lab_bookings lb on lb.id = e.lab_booking_id
+    left join lateral (select min(o.paid_at) as at from payment_orders o where o.user_id = pu.id and o.status = 'PAID'
+      and o.purpose in ('CARE_PACKAGE', 'LAB_BOOKING', 'CONSULTATION_FEE')) np on true
+    left join lateral (select l.amount_paise, l.created_at from payment_links l
+      where l.patient_id = pu.id and l.status = 'CREATED' and l.purpose = 'CARE_PACKAGE' limit 1) nl on true
     left join lateral (select (sum(o.amount_paise) / 100)::int as rupees, to_char(max(o.paid_at) at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as last,
         (array_agg(o.title order by o.paid_at desc))[1] as what
       from payment_orders o where o.user_id = pu.id and o.status = 'PAID') pay on true
@@ -143,7 +166,14 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
     const won = Boolean(r.lastPaidAt && (!r.statusAt || r.statusAt < r.lastPaidAt));
     // not called and not paid, signed up in the last 7 days: to be called within 30 minutes of working time
     const fresh = !r.notes && !r.lastPaidAt && Date.now() - new Date(r.createdAt).getTime() < 7 * 86_400_000;
-    return { ...r, stage: stageOf(r), formDue: Boolean(r.formDue), glp1Prescribed: r.glp1Prescribed ?? null,
+    const bmi = r.heightCm > 0 && r.weightKg > 0 ? Math.round(r.weightKg / (r.heightCm / 100) ** 2 * 10) / 10 : null;
+    // in words, never codes
+    const conditions = r.conditionsText || (r.noConditions ? "None"
+      : ((r.conditionList ?? []) as { code: string; otherText?: string }[])
+        .map((k) => (k.code === "OTHER" ? k.otherText || "Other" : CONDITIONS.find((x) => x.code === k.code)?.label ?? k.code)).join(", ")) || null;
+    const triedBefore = ((r.experienceList ?? []) as string[]).map((k) => EXPERIENCES.find((x) => x.code === k)?.label ?? k).join(", ") || null;
+    return { ...r, bmi, conditions, triedBefore, conditionList: undefined, experienceList: undefined, conditionsText: undefined, noConditions: undefined,
+      stage: stageOf(r), formDue: Boolean(r.formDue), glp1Prescribed: r.glp1Prescribed ?? null,
       status: won ? "WON" : r.callStatus ?? null, reason: won ? null : r.reason ?? null, followUpOn: won ? null : r.followUpOn,
       callBy: fresh ? callBy(new Date(r.createdAt)).toISOString() : null, callStatus: undefined, statusAt: undefined };
   });
@@ -203,16 +233,16 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
   // a payment link still waiting: Razorpay is asked now (at most every 10 seconds), so a payment shows on the page,
   // the plan starts and the sale is recorded with nobody pressing anything. The page asks again while it is open.
   // Stamped before asking and given 4 seconds, so a slow Razorpay never holds the page.
-  const [open] = await sql`update payment_links set checked_at = now() where patient_id = ${p.id} and status = 'CREATED' and purpose = 'PLAN'
-                           and coalesce(checked_at, created_at) < now() - interval '10 seconds' returning id`;
-  if (open)
-    await Promise.race([links.check(open.id), new Promise((done) => setTimeout(done, 4000))])
+  const open = await sql`update payment_links set checked_at = now() where patient_id = ${p.id} and status = 'CREATED' and purpose in ('PLAN', 'CARE_PACKAGE')
+                         and coalesce(checked_at, created_at) < now() - interval '10 seconds' returning id`;
+  if (open.length)
+    await Promise.race([Promise.all(open.map((l) => links.check(l.id))), new Promise((done) => setTimeout(done, 4000))])
       .catch((e) => console.error("link check", (e as Error).message));
   // a view is logged once in ten minutes: the page reloading itself is not someone opening the lead again
   await sql`insert into audit_log (patient_id, actor_id, action) select ${p.id}, ${x.me.id}, 'Viewed the lead (sales)'
             where not exists (select 1 from audit_log where patient_id = ${p.id} and actor_id = ${x.me.id}
               and action = 'Viewed the lead (sales)' and at > now() - interval '10 minutes')`;
-  const [[lead], calls, [rx], mine, updates, payments, [sale]] = await Promise.all([
+  const [[lead], calls, [rx], mine, updates, payments, [sale], nano] = await Promise.all([
     leads(x, { only: p.id }),
     sql`select a.id::text as id, ${starts} as "startsAt", d.full_name as "doctorName", a.status,
           case when a.visit_type = 'FOLLOW_UP' then 'FOLLOW_UP' else 'FIRST' end as "visitType",
@@ -238,6 +268,7 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
         left join lateral (select * from plan_recommendations r where r.patient_id = sb.user_id and r.plan_id = sb.plan_id
           and r.created_at <= sb.created_at order by r.created_at desc limit 1) r on true
         where sb.user_id = ${p.id} and sb.status = 'Active' and sb.ends_at > now() order by sb.ends_at desc limit 1`,
+    links.nanoPlan(),
   ]);
   return ok(c, {
     lead,
@@ -245,6 +276,9 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
     consultations: calls,
     // a salesperson's links are for plans; a blood test's link is the team's
     links: mine.filter((l) => l.purpose === "PLAN"),
+    // the Nano plan on sale, and the link sent for it (waiting, or the last one)
+    nano: nano ? { name: nano.name, priceRupees: nano.price_rupees } : null,
+    nanoLink: mine.find((l) => l.purpose === "CARE_PACKAGE" && l.status === "CREATED") ?? null,
     updates,
     payments,
     sale: sale ?? null,
@@ -310,10 +344,18 @@ salesRoutes.post("/sales/patients/:patientId/payment-links", async (c) => {
     : "Link made. Copy it and send it to the customer.");
 });
 
+salesRoutes.post("/sales/patients/:patientId/nano-link", async (c) => {
+  const x = await seller(c);
+  const p = await customer(x, intParam(c.req.param("patientId"), "lead"));
+  const [named] = x.all ? await sql`select id, full_name from salespeople where id = ${p.salesperson_id ?? 0} and active` : [x.s];
+  const made = await links.createCareLink(p as never, { userId: x.me.id, seller: (named as Seller) ?? null, isAdmin: x.all });
+  return ok(c, made, "Link made. Send it to them on WhatsApp.");
+});
+
 /** A link of one of my customers. */
 async function myLink(x: Ctx, id: string) {
-  const [l] = await sql`select l.id, l.status, l.patient_id from payment_links l left join patient_profiles pp on pp.user_id = l.patient_id
-                        where l.id = ${id.slice(0, 40)} and l.purpose = 'PLAN' ${mine(x)}`;
+  const [l] = await sql`select l.id, l.status, l.patient_id, l.purpose from payment_links l left join patient_profiles pp on pp.user_id = l.patient_id
+                        where l.id = ${id.slice(0, 40)} and l.purpose in ('PLAN', 'CARE_PACKAGE') ${mine(x)}`;
   return l ?? fail(404, "That payment link was not found.");
 }
 
@@ -321,7 +363,7 @@ salesRoutes.post("/sales/payment-links/:id/check", async (c) => {
   const x = await seller(c);
   const l = await myLink(x, c.req.param("id"));
   const status = await links.check(l.id).catch(() => fail(502, "Razorpay could not be reached. Try again in a moment."));
-  return ok(c, { status }, status === "PAID" ? "Paid. The plan has started." : status === "CREATED" ? "Not paid yet." : "This link has ended.");
+  return ok(c, { status }, status === "PAID" ? (l.purpose === "PLAN" ? "Paid. The plan has started." : "Paid.") : status === "CREATED" ? "Not paid yet." : "This link has ended.");
 });
 
 salesRoutes.post("/sales/payment-links/:id/cancel", async (c) => {
@@ -329,7 +371,7 @@ salesRoutes.post("/sales/payment-links/:id/cancel", async (c) => {
   const { me } = x;
   const l = await myLink(x, c.req.param("id"));
   if (l.status !== "CREATED") fail(409, "Only a link still waiting can be withdrawn.");
-  await links.cancelOpen(sql, l.patient_id);
+  await links.cancelOpen(sql, l.patient_id, l.purpose);
   await sql`insert into audit_log (patient_id, actor_id, action) values (${l.patient_id}, ${me.id}, 'Withdrew a payment link')`;
   return ok(c, null, "Link withdrawn");
 });

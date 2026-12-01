@@ -22,7 +22,7 @@ export type PaymentLink = {
   /** null on a link for a blood test */
   planId: string | null;
   /** what it pays for: a plan, or the blood tests the team booked */
-  purpose: "PLAN" | "LAB_BOOKING";
+  purpose: "PLAN" | "LAB_BOOKING" | "CARE_PACKAGE";
   planName: string;
   status: "CREATED" | "PAID" | "CANCELLED" | "EXPIRED";
   url: string;
@@ -107,6 +107,26 @@ export type Lead = {
   callBy: string | null;
   age: number | null;
   gender: string | null;
+  /** the number was proven with the code (false: they gave it on the free check and stopped) */
+  verified: boolean;
+  onboardingDone: boolean;
+  /** the onboarding step reached, 0 to 8 */
+  onboardingStep: number;
+  heightCm: number | null;
+  weightKg: number | null;
+  /** what they said they have, and what they tried before, in words */
+  conditions: string | null;
+  triedBefore: string | null;
+  /** the first step they chose on the free check */
+  firstStep: "LAB" | "UPLOAD" | null;
+  /** the Nano plan (the first consultation and the blood tests) is paid for */
+  nanoPaid: boolean;
+  nanoPaidAt: string | null;
+  /** a Nano plan payment link waiting to be paid */
+  nanoLinkRupees: number | null;
+  nanoLinkAt: string | null;
+  /** the day of the home collection, once booked */
+  labOn: string | null;
   /** the last plan payment link made for them, paid or not */
   lastLinkAt: string | null;
   bmi: number | null;
@@ -191,6 +211,9 @@ export type LeadDetail = {
     joinable: boolean;
   }[];
   links: PaymentLink[];
+  /** the Nano plan on sale, and the link waiting for it */
+  nano: { name: string; priceRupees: number } | null;
+  nanoLink: PaymentLink | null;
   updates: LeadUpdate[];
   payments: {
     title: string;

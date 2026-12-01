@@ -16,3 +16,22 @@ alter table public.lead_updates add constraint lead_updates_reason_check
 
 -- Who a new sign-up goes to by itself: the salespeople admin switched on, the one with the fewest open leads first.
 alter table public.salespeople add column if not exists new_leads boolean not null default false;
+
+-- The Nano plan (the first consultation and the blood tests; care_packages) can be paid on a link a salesperson
+-- sends: paid, the patient holds the credit and books the collection at no charge, as when they pay in the app.
+alter table public.payment_links drop constraint if exists payment_links_purpose_check;
+alter table public.payment_links add constraint payment_links_purpose_check check (purpose in ('PLAN', 'LAB_BOOKING', 'CARE_PACKAGE'));
+alter table public.payment_links drop constraint if exists payment_links_what;
+alter table public.payment_links add constraint payment_links_what
+  check ((purpose = 'PLAN' and plan_id is not null) or (purpose = 'LAB_BOOKING' and lab_booking_id is not null) or purpose = 'CARE_PACKAGE');
+
+-- What someone gave on the free check before the code (name, email, the answers), kept the moment they give their
+-- number and consent, so the sales team can call a lead who never entered the code. Never written to the profile:
+-- the number is not proven yet. Once they sign in and onboard, the profile is what counts.
+create table if not exists public.lead_captures (
+  user_id integer primary key references public.users(id) on delete cascade,
+  data jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.lead_captures enable row level security;

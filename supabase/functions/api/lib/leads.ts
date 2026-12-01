@@ -25,6 +25,45 @@ export async function assignNewLead(userId: number, mobile: string) {
   await sql`insert into audit_log (patient_id, action) values (${userId}, ${`New lead, given to ${to.full_name}`})`;
 }
 
+const str = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+const within = (v: unknown, min: number, max: number) => (typeof v === "number" && v >= min && v <= max ? v : null);
+
+/**
+ * The free check's details step (public, before the code): the number becomes a lead at once, with what was
+ * answered. Only the listed fields are kept. A number that already belongs to staff, or to a patient who has
+ * finished onboarding, is left alone.
+ */
+export async function captureLead(input: Record<string, unknown>) {
+  const mobile = String(input.mobile ?? "").replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  if (!/^[6-9]\d{9}$/.test(mobile) || input.consent !== true) return;
+  const a = (input.answers && typeof input.answers === "object" ? input.answers : {}) as Record<string, unknown>;
+  const data = {
+    firstName: str(input.firstName, 60), lastName: str(input.lastName, 60),
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(str(input.email, 120)) ? str(input.email, 120) : "",
+    gender: ["Male", "Female", "Other"].includes(String(a.gender)) ? a.gender : null,
+    ageYears: within(a.ageYears, 18, 90), heightCm: within(a.heightCm, 100, 250), weightKg: within(a.weightKg, 30, 400),
+    experience: (Array.isArray(a.weightLossExperience) ? a.weightLossExperience : []).slice(0, 8).map((x) => str(x, 20)),
+    noConditions: a.noConditions === true,
+    conditions: (Array.isArray(a.conditions) ? a.conditions : []).slice(0, 12)
+      .map((x) => ({ code: str((x as Record<string, unknown>)?.code, 20), otherText: str((x as Record<string, unknown>)?.otherText, 80) })),
+    firstStep: input.firstStep === "LAB" || input.firstStep === "UPLOAD" ? input.firstStep : null,
+  };
+  let [user] = await sql`select id, role, onboarding_completed from users where mobile = ${mobile}`;
+  let fresh = false;
+  if (!user) {
+    // ponytail: one cap for everyone, 300 new numbers an hour; a per-address limit if this is ever abused
+    const [{ n }] = await sql`select count(*)::int as n from lead_captures where created_at > now() - interval '1 hour'`;
+    if (n >= 300) return;
+    [user] = await sql`insert into users (mobile) values (${mobile}) on conflict (mobile) do nothing returning id, role, onboarding_completed`;
+    if (!user) return;
+    fresh = true;
+  }
+  if (user.role !== "PATIENT" || user.onboarding_completed) return;
+  await sql`insert into lead_captures (user_id, data) values (${user.id}, ${sql.json(data as never)})
+            on conflict (user_id) do update set data = excluded.data, updated_at = now()`;
+  if (fresh) await assignNewLead(user.id, mobile);
+}
+
 if (import.meta.main) {
   // Saturday 21:00 IST: the team is back Monday 10:00, so the call is due 10:30
   const due = callBy(new Date("2026-12-05T21:00:00+05:30")).toISOString();

@@ -3,7 +3,9 @@
 /*
   The sales dashboard (23 and 24 Nov 2026 calls). For a salesperson: the leads assigned to them and nobody
   else's. For an admin (`admin`): every lead, by salesperson, with the same page for each.
-  The list is the team's sheet: one row a lead, one column a fact, the thing to do next on the right. It opens
+  The list is the team's sheet: one row a lead, one column a fact (Nano plan paid or not, blood test booked or
+  not, consultation, call status), the thing to do next on the right. The lists: Not paid (call them, get the Nano
+  plan paid), Paid (the care team's turn until the consultation), On a plan. It opens
   on "To do": a new lead to call (within 30 minutes of sign-up; after that the row says Late), a follow-up that
   is due, a call today or tomorrow (with Join on the row), a sale to close, a sales form to fill in. A row opens
   the lead's own page (LeadPage). On top: the day's count (new leads, calls, links sent, payments), 1 Dec 2026.
@@ -27,15 +29,14 @@ import {
   listLeads,
   listSalesDays,
 } from "@/services/salesService";
-import type { Lead } from "@/types/sales";
 import {
+  bloodTestWords,
   callDue,
   callWhen,
-  followUpDue,
   hasStatus,
   inView,
+  nextAction,
   REASON_WORDS,
-  STAGE_WORDS,
   STATUS_FILTERS,
   STATUS_WORDS,
   VIEWS,
@@ -44,31 +45,6 @@ import {
 import surfaceStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 import s from "@/components/ui/styles/StaffPanels.module.css";
 import p from "./LeadPage.module.css";
-
-/** The one thing to do next for this lead, as the pill on the right. */
-function nextStep(lead: Lead): {
-  words: string;
-  tone: "new" | "ok" | "pending" | "late";
-} {
-  if (lead.formDue) return { words: "Fill in the sales form", tone: "new" };
-  const due = callDue(lead);
-  if (due)
-    return due.late
-      ? { words: "Late. Call now", tone: "late" }
-      : { words: "Call now", tone: "new" };
-  if (lead.status === "LOST") return { words: "Lost", tone: "pending" };
-  if (lead.status === "HOLD") return { words: "On hold", tone: "pending" };
-  if (followUpDue(lead)) return { words: "Call again today", tone: "new" };
-  if (lead.stage === "ON_PLAN") return { words: lead.planName!, tone: "ok" };
-  if (lead.stage === "LINK_SENT")
-    return {
-      words: `Link sent, ${formatRupees(lead.linkRupees!)}`,
-      tone: "pending",
-    };
-  if (lead.stage === "CONSULTED")
-    return { words: "Send the plan", tone: "new" };
-  return { words: STAGE_WORDS[lead.stage], tone: "pending" };
-}
 
 export default function LeadsBoard({
   admin = false,
@@ -183,6 +159,11 @@ export default function LeadsBoard({
           onChange={setView}
         />
       </div>
+      {VIEWS.find((v) => v.value === view)?.help && (
+        <p className={surfaceStyles.muted}>
+          {VIEWS.find((v) => v.value === view)!.help}
+        </p>
+      )}
       <div className={s.formGrid} data-cols="2">
         <input
           className={s.search}
@@ -245,17 +226,17 @@ export default function LeadsBoard({
             <thead>
               <tr>
                 <th scope="col">Lead</th>
-                <th scope="col">Stage</th>
-                <th scope="col">Status</th>
-                <th scope="col">Payment link</th>
+                <th scope="col">Nano plan</th>
+                <th scope="col">Blood test</th>
                 <th scope="col">Consultation</th>
+                <th scope="col">Call status</th>
                 {admin && <th scope="col">Salesperson</th>}
-                <th scope="col">Next</th>
+                <th scope="col">Do next</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((lead) => {
-                const step = nextStep(lead);
+                const step = nextAction(lead);
                 const callToday =
                   lead.nextCallId &&
                   lead.nextCallAt &&
@@ -276,31 +257,21 @@ export default function LeadsBoard({
                       <small className="num">{spacedMobile(lead.mobile)}</small>
                     </td>
                     <td>
-                      {STAGE_WORDS[lead.stage]}
-                      {lead.paidRupees ? (
-                        <small className="num">
-                          Paid {formatRupees(lead.paidRupees)}
-                        </small>
-                      ) : null}
+                      {lead.nanoPaid ? "Nano plan paid" : "Nano plan not paid"}
+                      {lead.nanoPaid
+                        ? lead.nanoPaidAt && (
+                            <small className="num">
+                              {shortDate(lead.nanoPaidAt)}
+                            </small>
+                          )
+                        : lead.nanoLinkAt && (
+                            <small className="num">
+                              Link sent {shortDate(lead.nanoLinkAt)}
+                            </small>
+                          )}
                     </td>
-                    <td data-hide={!lead.status || undefined}>
-                      {lead.status ? STATUS_WORDS[lead.status] : "Not called"}
-                      {lead.reason && (
-                        <small>{REASON_WORDS[lead.reason]}</small>
-                      )}
-                      {lead.status === "FOLLOW_UP" && lead.followUpOn && (
-                        <small className="num">
-                          Call {shortDate(lead.followUpOn)}
-                        </small>
-                      )}
-                    </td>
-                    <td
-                      className="num"
-                      data-hide={!lead.lastLinkAt || undefined}
-                    >
-                      {lead.lastLinkAt
-                        ? `Sent ${shortDate(lead.lastLinkAt)}`
-                        : "No"}
+                    <td className="num" data-hide={!lead.nanoPaid || undefined}>
+                      {bloodTestWords(lead)}
                     </td>
                     <td
                       className="num"
@@ -313,6 +284,17 @@ export default function LeadsBoard({
                         : lead.lastConsultAt
                           ? `Done ${shortDate(lead.lastConsultAt)}`
                           : "Not booked"}
+                    </td>
+                    <td data-hide={!lead.status || undefined}>
+                      {lead.status ? STATUS_WORDS[lead.status] : "Not called"}
+                      {lead.reason && (
+                        <small>{REASON_WORDS[lead.reason]}</small>
+                      )}
+                      {lead.status === "FOLLOW_UP" && lead.followUpOn && (
+                        <small className="num">
+                          Call {shortDate(lead.followUpOn)}
+                        </small>
+                      )}
                     </td>
                     {admin && (
                       <td data-hide="true">

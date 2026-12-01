@@ -23,7 +23,7 @@ type Maker = { userId: number; seller: { id: number; full_name: string } | null;
 
 const view = sql`
   l.id, l.patient_id::text as "patientId", l.plan_id::text as "planId", l.purpose,
-  coalesce(p.name, 'Blood tests and consultation') as "planName", l.status, l.short_url as url,
+  coalesce(p.name, case when l.purpose = 'CARE_PACKAGE' then 'Nano plan' else 'Blood tests and consultation' end) as "planName", l.status, l.short_url as url,
   l.list_paise / 100 as "listRupees", l.amount_paise / 100 as "amountRupees", l.salesperson, l.coach_preference as "coachPreference",
   l.note, l.provider_payment_id as "paymentId", l.needs_attention as "needsAttention", l.provider = 'mock' as test,
   to_char(l.created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as "createdAt",
@@ -45,7 +45,7 @@ export const allLinks = () => sql`
  * Cancels the patient's waiting link for a plan, or for a blood test, here and at Razorpay (best effort there: one
  * already paid is left to check()). The two kinds never touch each other: a patient can owe both at once.
  */
-export async function cancelOpen(tx: TransactionSql | typeof sql, patientId: number, purpose: "PLAN" | "LAB_BOOKING" = "PLAN") {
+export async function cancelOpen(tx: TransactionSql | typeof sql, patientId: number, purpose: "PLAN" | "LAB_BOOKING" | "CARE_PACKAGE" = "PLAN") {
   const open = await tx`update payment_links set status = 'CANCELLED'
                         where patient_id = ${patientId} and status = 'CREATED' and purpose = ${purpose} returning id`;
   // one Razorpay will not cancel may have just been paid: look, so the money is never lost
@@ -117,6 +117,40 @@ export async function createLabLink(patient: { id: number; name: string; mobile:
   return { id: made.id, url: made.shortUrl, amountRupees: booking.amount_paise / 100, texted: made.provider === "razorpay" && !test };
 }
 
+/** The Nano plan on sale: the first consultation with the blood tests (the cheapest care package that has them). */
+export const nanoPlan = async () =>
+  (await sql`select code, name, price_rupees from care_packages where includes_lab_tests and lab_package_code is not null order by price_rupees limit 1`)[0] ?? null;
+
+/** Whether the first payment is in: the Nano plan, a blood test paid by itself, or a consultation fee. */
+export const nanoPaid = async (patientId: number) =>
+  (await sql`select 1 from eligibility where user_id = ${patientId} and (lab_credit or consultation_paid or stage in ('LAB_SCHEDULED', 'SAMPLE_COLLECTED', 'UNDER_REVIEW', 'APPROVED'))
+             union all select 1 from payment_orders where user_id = ${patientId} and status = 'PAID' and purpose in ('CARE_PACKAGE', 'LAB_BOOKING', 'CONSULTATION_FEE') limit 1`).length > 0;
+
+/**
+ * A link for the Nano plan (1 Dec 2026): a salesperson sends it to a lead who has not paid. Paid, the patient holds
+ * the credit: they book the collection in the app at no charge, or the team books it for them (settle).
+ */
+export async function createCareLink(patient: { id: number; name: string; mobile: string }, by: Maker) {
+  const care = await nanoPlan();
+  if (!care) fail(409, "The Nano plan is not on sale.");
+  if (await nanoPaid(patient.id)) fail(409, "They have already paid for the Nano plan.");
+  await cancelOpen(sql, patient.id, "CARE_PACKAGE");
+  const amountPaise = care.price_rupees * 100;
+  const test = isTestMobile(patient.mobile);
+  const expiresAt = new Date(Date.now() + DAYS_OPEN * 86_400_000);
+  const made = await rzp.createPaymentLink({
+    amountPaise, description: `inrange ${care.name}`, referenceId: `C${patient.id}-${Date.now().toString(36)}`,
+    customer: { name: patient.name, mobile: patient.mobile }, expiresAt,
+    notes: { patientId: String(patient.id), carePackage: care.code, purpose: "CARE_LINK" },
+    callbackUrl: `${env.supabaseUrl}/functions/v1/api/payments/link-return`, textTheCustomer: !test,
+  }).catch(() => fail(502, "The payment link could not be made. Please try again."));
+  await sql`insert into payment_links (id, patient_id, purpose, list_paise, amount_paise, short_url, provider, salesperson_id, salesperson, created_by, expires_at)
+            values (${made.id}, ${patient.id}, 'CARE_PACKAGE', ${amountPaise}, ${amountPaise}, ${made.shortUrl}, ${made.provider},
+              ${by.seller?.id ?? null}, ${by.seller?.full_name ?? null}, ${by.userId}, ${expiresAt})`;
+  await sql`insert into audit_log (patient_id, actor_id, action) values (${patient.id}, ${by.userId}, ${`Made a payment link for the Nano plan, Rs ${amountPaise / 100}`})`;
+  return { id: made.id, url: made.shortUrl, amountRupees: amountPaise / 100, texted: made.provider === "razorpay" && !test };
+}
+
 /**
  * The link was paid: the plan starts, once (the row lock and the status guard it). The sale is written from the
  * link: who sold it, the coach asked for, the note, the amount and Razorpay's payment ID. A patient who got onto
@@ -128,6 +162,33 @@ export async function settle(linkId: string, paymentId: string) {
     if (!l || l.status === "PAID") return [];
     const paid = { status: "PAID", paid_at: new Date(), provider_payment_id: paymentId };
     await tx`delete from received_payments where id = ${paymentId}`;
+    if (l.purpose === "CARE_PACKAGE") {
+      const care = await nanoPlan();
+      const [e] = await tx`select lab_credit, stage from eligibility where user_id = ${l.patient_id} for update`;
+      if (!care || e?.lab_credit || ["LAB_SCHEDULED", "SAMPLE_COLLECTED", "UNDER_REVIEW", "APPROVED"].includes(e?.stage)) {
+        const why = "Paid on a Nano plan link, but their blood tests were already paid for. Refund it.";
+        await tx`update payment_links set ${tx({ ...paid, needs_attention: why })} where id = ${l.id}`;
+        await openTask(tx, { kind: "RECONCILE", priority: "CRITICAL", patientId: l.patient_id, title: "A Nano plan link was paid twice over",
+          detail: `Link ${l.id}, payment ${paymentId}, Rs ${l.amount_paise / 100}. ${why}`, dueAt: new Date(), dedupeKey: `plink:${l.id}:care` });
+        return [];
+      }
+      // recorded exactly as the care team records one paid outside the app (adminLabs, lab/credit): the credit, at no add-ons
+      await tx`update payment_links set ${tx(paid)} where id = ${l.id}`;
+      const [{ n }] = await tx`select nextval('invoice_seq') as n`;
+      await tx`insert into payment_orders (id, user_id, purpose, reference_id, amount_paise, title, line_items, status, provider,
+                 provider_payment_id, paid_at, invoice_number, fulfilled_at, meta)
+               values (${l.id}, ${l.patient_id}, 'CARE_PACKAGE', ${care.code}, ${l.amount_paise}, ${care.name},
+                 ${tx.json([{ label: care.name, amountPaise: l.amount_paise }])}, 'PAID', ${l.provider},
+                 ${paymentId}, now(), ${`INR-${new Date().getUTCFullYear()}-${String(n).padStart(6, "0")}`}, now(), ${tx.json({ paymentLink: true })})
+               on conflict (id) do nothing`;
+      await tx`insert into eligibility (user_id, path, consultation_paid, lab_credit, lab_paid_at) values (${l.patient_id}, 'LAB_TEST', true, true, now())
+               on conflict (user_id) do update set path = 'LAB_TEST', consultation_paid = true, lab_credit = true, lab_paid_at = now(),
+                 lab_addons = '[]', updated_at = now()`;
+      await tx`update lab_bookings set status = 'CANCELLED', updated_at = now() where user_id = ${l.patient_id} and status = 'PAYMENT_PENDING' and paid_at is null`;
+      await tx`insert into audit_log (patient_id, actor_id, action) values (${l.patient_id}, ${l.created_by},
+                 ${`Nano plan paid on a payment link (${paymentId})${l.salesperson ? `, sold by ${l.salesperson}` : ""}`})`;
+      return [];
+    }
     if (l.purpose === "LAB_BOOKING") {
       // the booking was paid another way meanwhile, or cancelled: this money has nothing to book. Kept, flagged, refunded by the team.
       const [b] = await tx`select status, paid_at from lab_bookings where id = ${l.lab_booking_id} for update`;
