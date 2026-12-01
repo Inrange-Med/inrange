@@ -109,7 +109,7 @@ export const VIEWS = [
   {
     value: "paid",
     label: "In progress",
-    help: "They paid for the Nano plan, or sent their own report. The care team books the blood test and the consultation. You join the consultation, then send the plan.",
+    help: "They paid for the Nano plan, or sent their own report. The care team books the blood test. Once the report is reviewed, you book the consultation, join it, then send the plan.",
   },
   {
     value: "plan",
@@ -122,6 +122,11 @@ export type View = (typeof VIEWS)[number]["value"];
 
 export function inView(lead: Lead, view: View) {
   if (view === "all") return true;
+  // a first consultation the salesperson can book now
+  const toBook =
+    lead.stage === "REPORT_IN" &&
+    lead.eligibilityStage === "APPROVED" &&
+    lead.nanoPaid;
   if (view === "plan") return lead.stage === "ON_PLAN";
   if (view === "unpaid") return lead.stage === "NEW";
   if (view === "paid") return lead.stage !== "NEW" && lead.stage !== "ON_PLAN";
@@ -130,6 +135,7 @@ export function inView(lead: Lead, view: View) {
   // to do: a new lead to call, a follow-up that is due, a call today or tomorrow, a sale to close, a sales form
   return (
     Boolean(lead.callBy) ||
+    toBook ||
     followUpDue(lead) ||
     lead.formDue ||
     lead.stage === "CONSULTED" ||
@@ -206,12 +212,28 @@ export function nextAction(lead: Lead): {
         tone: "new",
       };
     case "REPORT_IN":
-      return {
-        words: "Care team books the consultation",
-        line: "Report in. The care team books the consultation.",
-        small: "Nothing for you yet. You join the consultation.",
-        tone: "pending",
-      };
+      // reviewed and paid for: the salesperson books the first consultation (1 Dec 2026)
+      if (lead.eligibilityStage === "APPROVED" && lead.nanoPaid)
+        return {
+          words: "Book the consultation",
+          line: "Report reviewed. Book the consultation.",
+          small: "Call them, agree a time, and book it below.",
+          tone: "new",
+        };
+      return lead.eligibilityStage === "APPROVED"
+        ? {
+            words: "Consultation not paid",
+            line: "Report reviewed. The consultation is not paid for yet.",
+            small: "The care team books it once it is paid.",
+            tone: "pending",
+          }
+        : {
+            words: "Report being reviewed",
+            line: "Report in. The medical team is reviewing it.",
+            small:
+              "Nothing for you yet. You book the consultation once it is reviewed.",
+            tone: "pending",
+          };
     case "TEST_BOOKED":
       return {
         words: "Waiting for the report",

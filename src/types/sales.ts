@@ -193,6 +193,17 @@ export type Sale = {
   submittedBy: string | null;
 };
 
+/** Booking a consultation for a lead: whether it can be booked, with whom, and a day's free times. */
+export type LeadSlots = {
+  /** their first consultation */
+  first: boolean;
+  /** why it cannot be booked now, in words; null when it can */
+  why: string | null;
+  doctors: { id: string; name: string }[];
+  date: string;
+  slots: { slotId: string; time: string; doctorName: string }[];
+};
+
 export type SaleForm = {
   condition: string;
   programme: string;
@@ -207,6 +218,7 @@ export type LeadDetail = {
     id: string;
     startsAt: string;
     doctorName: string;
+    doctorId: string;
     status: "Booked" | "InProgress" | "Completed" | "NoShow";
     visitType: "FIRST" | "FOLLOW_UP";
     /** still to come or running: the salesperson can join it */

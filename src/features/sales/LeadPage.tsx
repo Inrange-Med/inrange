@@ -22,7 +22,13 @@ import LoadingSkeleton from "@/components/ui/LoadingSkeleton";
 import { useToast } from "@/components/ui/ToastProvider";
 import { when } from "@/features/medicine-queue/words";
 import { useApiResource } from "@/hooks/useApiResource";
-import { shortDate, toApiDate } from "@/lib/format/dateTime";
+import {
+  clockTime,
+  combineDateAndTime,
+  relativeDayName,
+  shortDate,
+  toApiDate,
+} from "@/lib/format/dateTime";
 import { formatRupees } from "@/lib/format/money";
 import { spacedMobile } from "@/lib/format/phone";
 import { errorMessage } from "@/lib/http/apiClient";
@@ -30,6 +36,8 @@ import { listSalespeople, setSalesperson } from "@/services/medicineOpsService";
 import {
   actOnSalesLink,
   addLeadUpdate,
+  bookLeadConsultation,
+  getLeadSlots,
   getLead,
   getSalesCallLink,
   listPlansOnSale,
@@ -49,6 +57,7 @@ import type {
 } from "@/types/sales";
 import {
   bloodTestWords,
+  callWhen,
   nextAction,
   REASON_WORDS,
   STATUS_WORDS,
@@ -181,6 +190,202 @@ function NanoPanel({
             </button>
           </div>
         </div>
+      )}
+      {problem && (
+        <p className={s.problem} role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The next 7 days as the day dropdown offers them: "Today", "Tomorrow", "Thu 3 Dec". */
+const bookingDays = () =>
+  Array.from({ length: 7 }, (_, i) => {
+    const iso = toApiDate(new Date(Date.now() + i * 86_400_000));
+    const at = combineDateAndTime(iso, "12:00");
+    const day = relativeDayName(at);
+    return {
+      value: iso,
+      label:
+        day === "Today" || day === "Tomorrow" ? day : `${day} ${shortDate(at)}`,
+    };
+  });
+
+/**
+ * The consultation: the one booked (with a way to change its time), or the booking itself. The salesperson
+ * books what the patient could: the first one once the report is reviewed and the Nano plan is paid, and any
+ * follow-up, with the patient's own doctor. Three choices, all from the system: doctor, day, time.
+ */
+function ConsultPanel({
+  data,
+  onChanged,
+}: {
+  data: LeadDetail;
+  onChanged: () => void;
+}) {
+  const toast = useToast();
+  const { lead } = data;
+  const booked = data.consultations.find((a) => a.joinable) ?? null;
+  const [moving, setMoving] = useState(false);
+  const days = bookingDays();
+  const [date, setDate] = useState(days[0].value);
+  const [doctorId, setDoctorId] = useState("");
+  const [slotId, setSlotId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // a time is moved with the same doctor
+  const withDoctor = booked ? booked.doctorId : doctorId;
+  const picking = !booked || moving;
+  const slots = useApiResource(
+    picking ? `lead-slots-${lead.id}-${date}-${withDoctor}` : null,
+    () => getLeadSlots(lead.id, date, withDoctor),
+  );
+  const can = slots.data;
+  const chosen = can?.slots.find((x) => x.slotId === slotId) ?? null;
+
+  const book = async () => {
+    if (!chosen || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      toast(await bookLeadConsultation(lead.id, chosen.slotId, booked?.id));
+      setMoving(false);
+      setSlotId("");
+      onChanged();
+    } catch (caught) {
+      setProblem(errorMessage(caught, "Not booked. Try again."));
+      slots.reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const picker = (
+    <div className={p.form}>
+      {!booked && can && can.doctors.length > 1 && (
+        <label className={p.field}>
+          Doctor
+          <select
+            className={s.input}
+            value={doctorId}
+            onChange={(e) => {
+              setDoctorId(e.target.value);
+              setSlotId("");
+            }}
+          >
+            <option value="">
+              {can.first ? "Any doctor" : "Any of their doctors"}
+            </option>
+            {can.doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className={p.field}>
+        Day
+        <select
+          className={s.input}
+          value={date}
+          onChange={(e) => {
+            setDate(e.target.value);
+            setSlotId("");
+          }}
+        >
+          {days.map((d) => (
+            <option key={d.value} value={d.value}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {slots.error && !can ? (
+        <ErrorNotice message={slots.error} onRetry={slots.reload} />
+      ) : !can ? (
+        <LoadingSkeleton />
+      ) : can.slots.length === 0 ? (
+        <p className={surfaceStyles.muted}>No free times this day.</p>
+      ) : (
+        <span className={s.chips} role="radiogroup" aria-label="Time">
+          {can.slots.map((x) => (
+            <button
+              key={x.slotId}
+              type="button"
+              role="radio"
+              aria-checked={slotId === x.slotId}
+              data-on={slotId === x.slotId || undefined}
+              className={`${s.chip} num`}
+              onClick={() => setSlotId(x.slotId)}
+            >
+              {clockTime(new Date(combineDateAndTime(date, x.time)))}
+            </button>
+          ))}
+        </span>
+      )}
+      <div className={p.actions}>
+        <button
+          type="button"
+          className={p.btn}
+          disabled={!chosen || busy}
+          onClick={book}
+        >
+          {busy
+            ? "Booking"
+            : chosen
+              ? `${booked ? "Change to" : "Book"} ${callWhen(combineDateAndTime(date, chosen.time)).toLowerCase()}, ${chosen.doctorName}`
+              : "Choose a time"}
+        </button>
+        {moving && (
+          <button
+            type="button"
+            className={surfaceStyles.textBtn}
+            onClick={() => setMoving(false)}
+          >
+            Keep the time
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <section className={surfaceStyles.panel} aria-labelledby="consult-h">
+      <h2 id="consult-h" className={surfaceStyles.h2}>
+        Consultation
+      </h2>
+      {booked ? (
+        <div className={p.form}>
+          <div>
+            <p className={`${p.big} num`}>{callWhen(booked.startsAt)}</p>
+            <p className={surfaceStyles.muted}>
+              {booked.visitType === "FIRST"
+                ? "First consultation"
+                : "Follow-up"}{" "}
+              with {booked.doctorName}. The patient and the doctor were told.
+            </p>
+          </div>
+          {moving
+            ? picker
+            : booked.status === "Booked" && (
+                <div className={p.actions}>
+                  <button
+                    type="button"
+                    className={p.btnQuiet}
+                    onClick={() => setMoving(true)}
+                  >
+                    Change time
+                  </button>
+                </div>
+              )}
+        </div>
+      ) : can?.why ? (
+        <p className={surfaceStyles.muted}>{can.why}</p>
+      ) : (
+        picker
       )}
       {problem && (
         <p className={s.problem} role="alert">
@@ -815,6 +1020,11 @@ export default function LeadPage({
               onChanged={reload}
             />
           )}
+          <ConsultPanel
+            key={`consult-${data.consultations[0]?.id ?? ""}-${data.consultations[0]?.startsAt ?? ""}`}
+            data={data}
+            onChanged={reload}
+          />
           {/* the plan is sold after the consultation: before the Nano plan is paid there is nothing to send */}
           {lead.stage !== "NEW" && (
             <PlanPanel

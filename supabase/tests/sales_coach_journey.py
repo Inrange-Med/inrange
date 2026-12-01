@@ -399,8 +399,23 @@ def main():
         step("the earlier salesperson cannot", s == 404, b)
         s, b = call("GET", f"/api/sales/patients/{pid}", seller2)
         step("the call is on the salesperson's customer page", s == 200 and any(a["id"] == cid and a["joinable"] for a in b["data"]["consultations"]), b)
+        # the salesperson books and moves consultations for their own leads
+        s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
+        step("with one booked, the salesperson is told to change its time instead, and sees the doctor's free times",
+             s == 200 and "already booked" in (b["data"]["why"] or "") and isinstance(b["data"]["slots"], list), b)
+        if len(free) > 1:
+            s, b = call("POST", f"/api/sales/consultations/{cid}/move", seller, {"slotId": free[1]["SlotId"]})
+            step("another salesperson cannot move it", s == 404, b)
+            s, b = call("POST", f"/api/sales/consultations/{cid}/move", seller2, {"slotId": free[1]["SlotId"]})
+            step("the salesperson moves it to another of the doctor's times", s == 200, b)
+            s, b = call("GET", f"/api/sales/patients/{pid}", seller2)
+            step("and the page shows the new time", free[1]["StartTime"] in next(a["startsAt"] for a in b["data"]["consultations"] if a["id"] == cid), b["data"]["consultations"])
         s, b = call("POST", f"/api/admin/consultations/{cid}/cancel", admin, {"reason": "Test: sales and coach journey"})
         step("admin cancels it", s == 200, b)
+        s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
+        step("a first consultation waits for the report to be reviewed", s == 200 and "report is reviewed" in (b["data"]["why"] or ""), b)
+        s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[0]["SlotId"]})
+        step("so the salesperson cannot book it yet", s == 409, b)
 
     # ---------------------------------------------------------------- off the team: signed out at once
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"active": False})
