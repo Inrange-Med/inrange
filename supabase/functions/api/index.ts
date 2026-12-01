@@ -44,10 +44,14 @@ app.use("*", cors({ origin: (o) => o ?? "*", allowHeaders: ["Authorization", "Co
 
 
 // A request refused before its body was read (no sign-in on a POST) sometimes never got its answer: 3 of 40 hung
-// against 0 of 40 signed in (measured 1 Dec 2026). The unread body is let go once the answer is ready.
+// against 0 of 40 signed in (measured 1 Dec 2026). Letting the body go (cancel) was not enough: 2 of 60 still hung.
+// So a small unread body is read to its end before the answer leaves; a large one (an upload) is let go.
 app.use("/api/*", async (c, next) => {
   await next();
-  if (c.req.raw.body && !c.req.raw.bodyUsed) await c.req.raw.body.cancel().catch(() => {});
+  const raw = c.req.raw;
+  if (!raw.body || raw.bodyUsed) return;
+  if (Number(raw.headers.get("content-length") ?? Infinity) <= 1_000_000) await raw.arrayBuffer().catch(() => {});
+  else await raw.body.cancel().catch(() => {});
 });
 
 // every request gets its own database client, closed when the response is ready
