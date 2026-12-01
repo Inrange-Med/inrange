@@ -15,13 +15,18 @@ export const STAGE_WORDS: Record<LeadStage, string> = {
   ON_PLAN: "On a plan",
 };
 
-/** The Nano plan in a few words. Someone further along who never paid for it came another way (their own report). */
+/**
+ * The Nano plan in a few words. Not paid is said only of a lead still to pay for it. Someone further along who
+ * never paid came another way, and the words say which: their own report, or the team put them through.
+ */
 export const nanoWords = (lead: Lead) =>
   lead.nanoPaid
     ? "Nano plan paid"
     : lead.stage === "NEW"
       ? "Nano plan not paid"
-      : "No Nano plan";
+      : lead.reportPath === "OWN_REPORT"
+        ? "Sent own report"
+        : "Added by the team";
 
 /** The blood test, in a few words; never the report itself. */
 export function bloodTestWords(lead: Lead) {
