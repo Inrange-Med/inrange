@@ -15,6 +15,14 @@ export const STAGE_WORDS: Record<LeadStage, string> = {
   ON_PLAN: "On a plan",
 };
 
+/** The Nano plan in a few words. Someone further along who never paid for it came another way (their own report). */
+export const nanoWords = (lead: Lead) =>
+  lead.nanoPaid
+    ? "Nano plan paid"
+    : lead.stage === "NEW"
+      ? "Nano plan not paid"
+      : "No Nano plan";
+
 /** The blood test, in a few words; never the report itself. */
 export function bloodTestWords(lead: Lead) {
   if (lead.eligibilityStage === "APPROVED") return "Report reviewed";
@@ -95,8 +103,8 @@ export const VIEWS = [
   },
   {
     value: "paid",
-    label: "Paid",
-    help: "They paid for the Nano plan. The care team books the blood test and the consultation. You join the consultation, then send the plan.",
+    label: "In progress",
+    help: "They paid for the Nano plan, or sent their own report. The care team books the blood test and the consultation. You join the consultation, then send the plan.",
   },
   {
     value: "plan",

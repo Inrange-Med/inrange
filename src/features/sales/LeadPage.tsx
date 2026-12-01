@@ -808,7 +808,7 @@ export default function LeadPage({
 
       <div className={p.cols}>
         <div className={p.col}>
-          {!lead.planName && (
+          {!lead.planName && (lead.nanoPaid || lead.stage === "NEW") && (
             <NanoPanel
               key={`nano-${data.nanoLink?.id ?? ""}-${lead.nanoPaid}`}
               data={data}

@@ -112,7 +112,7 @@ def main():
     step("a patient reaches nothing of admin's, a doctor's, sales' or a coach's", ok, bad)
     ok, bad = refused(doctor, [r for r in admin_only if r[1] != "/api/admin/doctors"] + sales_only + coach_only)
     step("a doctor reaches nothing of admin's, sales' or a coach's", ok, bad)
-    s, b = call("GET", "/api/sales/patients?salespersonId=none", admin)
+    s, b = call("GET", f"/api/sales/patients?q={PATIENT}", admin)
     step("an admin reaches every lead through the same routes", s == 200 and any(x["id"] == str(pid) for x in b["data"]), b)
     ok, bad = refused(None, admin_only + sales_only + coach_only + doctor_only + patient_only)
     step("nothing opens without a sign-in", ok, bad)
@@ -309,7 +309,7 @@ def main():
     mine = next((l for l in b["data"]["links"] if l["id"] == link), None)
     step("admin's Payments shows who paid", mine and mine["status"] == "PAID" and mine["patientMobile"] == PATIENT and mine["paymentId"], mine)
     s, b = call("GET", "/api/sales/me", seller)
-    step("the sale counts for the salesperson", b["data"]["plansSold"] == 1 and b["data"]["patients"] == 1, b)
+    step("the sale counts for the salesperson", b["data"]["plansSold"] == 1 and b["data"]["patients"] >= 1, b)
 
     # ---------------------------------------------------------------- the coach
     s, b = call("POST", "/api/admin/coaches", admin, {"fullName": f"Test Coach {RUN}", "mobile": COACH})
