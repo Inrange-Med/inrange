@@ -35,6 +35,7 @@ import {
   callWhen,
   hasStatus,
   inView,
+  nanoWords,
   nextAction,
   REASON_WORDS,
   STATUS_FILTERS,
@@ -257,7 +258,7 @@ export default function LeadsBoard({
                       <small className="num">{spacedMobile(lead.mobile)}</small>
                     </td>
                     <td>
-                      {lead.nanoPaid ? "Nano plan paid" : "Nano plan not paid"}
+                      {nanoWords(lead)}
                       {lead.nanoPaid
                         ? lead.nanoPaidAt && (
                             <small className="num">
