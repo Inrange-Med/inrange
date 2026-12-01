@@ -15,6 +15,7 @@
  * older-format value is ignored rather than saved.
  */
 
+import { API_BASE_URL } from "@/config/env";
 import type { ConditionAnswer, ConsentType, Gender } from "@/types/onboarding";
 import {
   AGE_MAX,
@@ -163,6 +164,30 @@ function storage(): Storage | null {
 }
 
 /** Keeps the finished check for onboarding. Returns false when the browser would not store it. */
+/**
+ * The details step is done (name, email, mobile, consent ticked): the number becomes a lead for the sales team at
+ * once, with what was answered (1 Dec 2026 call: a number given is a lead, whether or not the code is entered).
+ * Nothing waits on it and a failure is silent: the check carries on either way.
+ */
+export function sendLead(answers: FreeCheckAnswers) {
+  const id = answers.identity;
+  if (!id?.mobile || id.consents.length === 0) return;
+  void fetch(`${API_BASE_URL}/api/leads`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    keepalive: true,
+    body: JSON.stringify({
+      mobile: id.mobile,
+      firstName: id.firstName,
+      lastName: id.lastName,
+      email: id.email,
+      consent: true,
+      firstStep: answers.firstStep ?? null,
+      answers,
+    }),
+  }).catch(() => undefined);
+}
+
 export function saveFreeCheck(
   answers: FreeCheckAnswers,
   now = Date.now(),

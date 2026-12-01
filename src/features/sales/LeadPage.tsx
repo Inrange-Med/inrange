@@ -8,7 +8,8 @@
                  another way is added by its payment ID
     Sales form   after the payment. Customer, number, plan, amount, payment ID, salesperson and doctor come
                  from the system; the salesperson picks the condition and the programme and adds remarks
-    Call notes   how a call went and when to call again
+    After a call the sheet's status (follow up with a day, no response, on hold, lost with a reason) and a
+                 remark. Won is never chosen: a payment marks it
     Details      what the team's sheet tracks, all from the system
   Never here: reports, lab values, the prescription itself or the doctor's notes. Opening the page is logged.
 */
@@ -32,6 +33,7 @@ import {
   getLead,
   getSalesCallLink,
   listPlansOnSale,
+  makeNanoLink,
   makeSalesLink,
   recordSale,
   saveSaleForm,
@@ -39,19 +41,25 @@ import {
 import type {
   CallStatus,
   LeadDetail,
+  LostReason,
   LeadStage,
   PaymentLink,
   PlanOnSale,
   Sale,
 } from "@/types/sales";
-import { callWhen, CALL_WORDS, followUpDue, STAGE_WORDS } from "./leadWords";
+import {
+  bloodTestWords,
+  nextAction,
+  REASON_WORDS,
+  STATUS_WORDS,
+} from "./leadWords";
 import surfaceStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 import s from "@/components/ui/styles/StaffPanels.module.css";
 import p from "./LeadPage.module.css";
 
 const STEPS: { label: string; from: LeadStage }[] = [
   { label: "Signed up", from: "NEW" },
-  { label: "Paid for blood test", from: "PAID" },
+  { label: "Nano plan paid", from: "PAID" },
   { label: "Blood test booked", from: "TEST_BOOKED" },
   { label: "Report in", from: "REPORT_IN" },
   { label: "Consultation", from: "CONSULT_BOOKED" },
@@ -84,19 +92,104 @@ const CONSULT: Record<LeadDetail["consultations"][number]["status"], string> = {
   NoShow: "No one joined",
 };
 
-/** Where the blood test and the report stand, in a few words; never the report itself. */
-function reportWords(lead: LeadDetail["lead"]) {
-  if (lead.eligibilityStage === "APPROVED") return "Report reviewed";
-  if (lead.eligibilityStage === "UNDER_REVIEW") return "Report in";
-  if (lead.eligibilityStage === "NOT_APPROVED") return "New report needed";
-  if (lead.eligibilityStage === "SAMPLE_COLLECTED") return "Sample collected";
-  if (lead.eligibilityStage === "LAB_SCHEDULED") return "Booked";
-  if (lead.labCredit) return "Paid, not booked";
-  return "Not started";
-}
-
 const planLabel = (plan: PlanOnSale) =>
   `${plan.months} months, ${formatRupees(plan.priceRupees)}`;
+
+/** The Nano plan (the first consultation and the blood tests): the payment link for a lead who has not paid. */
+function NanoPanel({
+  data,
+  onChanged,
+}: {
+  data: LeadDetail;
+  onChanged: () => void;
+}) {
+  const toast = useToast();
+  const { lead, nano, nanoLink } = data;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const run = async (work: () => Promise<string>) => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      toast(await work());
+      onChanged();
+    } catch (caught) {
+      setProblem(errorMessage(caught, "That did not work. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = (url: string) =>
+    navigator.clipboard.writeText(url).then(
+      () => true,
+      () => false,
+    );
+  return (
+    <section className={surfaceStyles.panel} aria-labelledby="nano-h">
+      <h2 id="nano-h" className={surfaceStyles.h2}>
+        Nano plan
+      </h2>
+      {lead.nanoPaid ? (
+        <div>
+          <p className={p.big}>Paid</p>
+          <p className={`${surfaceStyles.muted} num`}>
+            {lead.nanoPaidAt ? `${shortDate(lead.nanoPaidAt)}. ` : ""}
+            {bloodTestWords(lead)}.
+          </p>
+        </div>
+      ) : nanoLink ? (
+        <LinkWaiting
+          link={nanoLink}
+          mobile={lead.mobile}
+          busy={busy}
+          onCopy={async () =>
+            toast(
+              (await copy(nanoLink.url))
+                ? "Link copied"
+                : "Select the link and copy it.",
+            )
+          }
+          onCheck={() => run(() => actOnSalesLink(nanoLink.id, "check"))}
+          onCancel={() => run(() => actOnSalesLink(nanoLink.id, "cancel"))}
+        />
+      ) : (
+        <div className={p.form}>
+          <div>
+            <p className={`${p.big} num`}>
+              Not paid{nano ? `, ${formatRupees(nano.priceRupees)}` : ""}
+            </p>
+            <p className={surfaceStyles.muted}>
+              First consultation and blood tests. They can pay in the app, or on
+              a link you send.
+            </p>
+          </div>
+          <div className={p.actions}>
+            <button
+              type="button"
+              className={p.btn}
+              disabled={busy || !nano}
+              onClick={() =>
+                run(async () =>
+                  (await copy(await makeNanoLink(lead.id)))
+                    ? "Link made and copied."
+                    : "Link made. It is below.",
+                )
+              }
+            >
+              {busy ? "Making" : "Make payment link"}
+            </button>
+          </div>
+        </div>
+      )}
+      {problem && (
+        <p className={s.problem} role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
 
 /** The plan: pick it and send it; then the link, until it is paid. */
 function PlanPanel({
@@ -279,7 +372,10 @@ function LinkWaiting({
   onCheck: () => void;
   onCancel: () => void;
 }) {
-  const words = `Your inrange plan (${link.planName}, ${formatRupees(link.amountRupees)}). Pay here: ${link.url}`;
+  const nano = link.purpose === "CARE_PACKAGE";
+  const words = nano
+    ? `inrange: your first consultation and blood tests, ${formatRupees(link.amountRupees)}. Pay here: ${link.url}`
+    : `Your inrange plan (${link.planName}, ${formatRupees(link.amountRupees)}). Pay here: ${link.url}`;
   return (
     <div className={p.form}>
       <div>
@@ -287,7 +383,9 @@ function LinkWaiting({
           {link.planName}, {formatRupees(link.amountRupees)}
         </p>
         <p className={surfaceStyles.muted}>
-          Waiting for payment. The plan starts when they pay.
+          {nano
+            ? "Waiting for payment. This page updates by itself when they pay."
+            : "Waiting for payment. The plan starts when they pay."}
         </p>
       </div>
       <label className={p.field}>
@@ -431,7 +529,9 @@ function SaleFormPanel({
         </div>
         <div>
           <dt>Salesperson</dt>
-          <dd>{sale.salesperson ?? data.lead.salesperson ?? "Not on record"}</dd>
+          <dd>
+            {sale.salesperson ?? data.lead.salesperson ?? "Not on record"}
+          </dd>
         </div>
         <div>
           <dt>Doctor</dt>
@@ -474,7 +574,8 @@ function CallsPanel({
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const [status, setStatus] = useState<CallStatus | null>(null);
+  const [status, setStatus] = useState<CallStatus | "">("");
+  const [reason, setReason] = useState<LostReason | "">("");
   const [remark, setRemark] = useState("");
   const [followUpOn, setFollowUpOn] = useState("");
   const [busy, setBusy] = useState(false);
@@ -484,12 +585,14 @@ function CallsPanel({
     setBusy(true);
     try {
       await addLeadUpdate(data.lead.id, {
-        callStatus: status,
+        callStatus: status || null,
+        reason: status === "LOST" ? reason || null : null,
         remark: remark.trim(),
-        followUpOn: followUpOn || null,
+        followUpOn: status === "FOLLOW_UP" ? followUpOn || null : null,
       });
       toast("Saved");
-      setStatus(null);
+      setStatus("");
+      setReason("");
       setRemark("");
       setFollowUpOn("");
       onSaved();
@@ -503,51 +606,75 @@ function CallsPanel({
   return (
     <section className={surfaceStyles.panel} aria-labelledby="calls-h">
       <h2 id="calls-h" className={surfaceStyles.h2}>
-        Call notes
+        After a call
       </h2>
       <div className={p.form}>
-        <span
-          className={s.chips}
-          role="radiogroup"
-          aria-label="How the call went"
-        >
-          {(Object.keys(CALL_WORDS) as CallStatus[]).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={status === value}
-              data-on={status === value || undefined}
-              className={s.chip}
-              onClick={() => setStatus(status === value ? null : value)}
+        <label className={p.field}>
+          Status
+          <select
+            className={s.input}
+            value={status}
+            onChange={(e) => setStatus(e.target.value as CallStatus | "")}
+          >
+            <option value="">Choose a status</option>
+            {(["FOLLOW_UP", "NO_RESPONSE", "HOLD", "LOST"] as const).map(
+              (value) => (
+                <option key={value} value={value}>
+                  {STATUS_WORDS[value]}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+        {status === "LOST" && (
+          <label className={p.field}>
+            Reason
+            <select
+              className={s.input}
+              value={reason}
+              onChange={(e) => setReason(e.target.value as LostReason | "")}
             >
-              {CALL_WORDS[value]}
-            </button>
-          ))}
-        </span>
-        <input
-          className={s.input}
-          value={remark}
-          maxLength={2000}
-          placeholder="Remark"
-          aria-label="Remark"
-          onChange={(e) => setRemark(e.target.value)}
-        />
-        <DatePicker
-          label="Call again on"
-          value={followUpOn}
-          min={toApiDate(new Date())}
-          placeholder="Call again on"
-          onChange={setFollowUpOn}
-        />
+              <option value="">Choose a reason</option>
+              {(Object.keys(REASON_WORDS) as LostReason[]).map((value) => (
+                <option key={value} value={value}>
+                  {REASON_WORDS[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {status === "FOLLOW_UP" && (
+          <DatePicker
+            label="Call again on"
+            value={followUpOn}
+            min={toApiDate(new Date())}
+            placeholder="Call again on"
+            onChange={setFollowUpOn}
+          />
+        )}
+        <label className={p.field}>
+          Remark
+          <input
+            className={s.input}
+            value={remark}
+            maxLength={2000}
+            placeholder="What they said"
+            onChange={(e) => setRemark(e.target.value)}
+          />
+        </label>
         <div className={p.actions}>
           <button
             type="button"
-            className={p.btnQuiet}
-            disabled={busy || (!status && !remark.trim() && !followUpOn)}
+            className={p.btn}
+            disabled={
+              busy ||
+              (!status && !remark.trim()) ||
+              (status === "LOST" && !reason) ||
+              (status === "FOLLOW_UP" && !followUpOn)
+            }
             onClick={save}
           >
-            {busy ? "Saving" : "Save note"}
+            {busy ? "Saving" : "Save"}
           </button>
         </div>
       </div>
@@ -559,7 +686,8 @@ function CallsPanel({
               <span>
                 <strong className={s.pre}>
                   {[
-                    u.callStatus && CALL_WORDS[u.callStatus],
+                    u.status && STATUS_WORDS[u.status],
+                    u.reason && REASON_WORDS[u.reason],
                     u.remark,
                     u.followUpOn && `Call again ${shortDate(u.followUpOn)}`,
                   ]
@@ -576,30 +704,6 @@ function CallsPanel({
   );
 }
 
-/** The one thing to do next, in a line. */
-function nextWords(data: LeadDetail): { words: string; small?: string } {
-  const { lead } = data;
-  if (lead.formDue) return { words: "Fill in the sales form." };
-  if (followUpDue(lead)) return { words: "Call them today." };
-  if (lead.stage === "ON_PLAN")
-    return { words: "Done. They are on a plan.", small: lead.planName! };
-  if (lead.stage === "LINK_SENT")
-    return {
-      words: `Waiting for payment of ${formatRupees(lead.linkRupees!)}.`,
-      small: "This page updates by itself when they pay.",
-    };
-  if (lead.nextCallAt)
-    return {
-      words: `Join the call: ${callWhen(lead.nextCallAt).toLowerCase()}.`,
-      small: `${lead.nextCallDoctor ?? "The doctor"} goes first. Then you explain the plan.`,
-    };
-  if (lead.stage === "CONSULTED") return { words: "Send the plan." };
-  return {
-    words: `${STAGE_WORDS[lead.stage]}.`,
-    small: "The care team books the consultation. Nothing for you yet.",
-  };
-}
-
 export default function LeadPage({
   leadId,
   admin = false,
@@ -613,7 +717,7 @@ export default function LeadPage({
   const team = useApiResource(admin ? "salespeople" : null, listSalespeople);
   const data = detail.data?.lead.id === leadId ? detail.data : null;
   const lead = data?.lead;
-  const waiting = lead?.stage === "LINK_SENT";
+  const waiting = lead?.stage === "LINK_SENT" || Boolean(data?.nanoLink);
   const reload = detail.reload;
 
   // a link is waiting: the page asks again every 15 seconds (the server asks Razorpay), so a payment shows by itself
@@ -655,7 +759,7 @@ export default function LeadPage({
     );
 
   const at = ORDER.indexOf(lead.stage);
-  const next = nextWords(data);
+  const next = nextAction(lead);
   const sellers = (team.data ?? []).filter((x) => x.active);
 
   return (
@@ -688,7 +792,7 @@ export default function LeadPage({
 
       <div className={p.next}>
         <p>
-          {next.words}
+          {next.line}
           {next.small && <small>{next.small}</small>}
         </p>
         {lead.nextCallId && (
@@ -704,13 +808,23 @@ export default function LeadPage({
 
       <div className={p.cols}>
         <div className={p.col}>
-          <PlanPanel
-            key={`plan-${data.links[0]?.id ?? ""}-${lead.planName ?? ""}`}
-            data={data}
-            plans={plans.data ?? []}
-            admin={admin}
-            onChanged={reload}
-          />
+          {!lead.planName && (
+            <NanoPanel
+              key={`nano-${data.nanoLink?.id ?? ""}-${lead.nanoPaid}`}
+              data={data}
+              onChanged={reload}
+            />
+          )}
+          {/* the plan is sold after the consultation: before the Nano plan is paid there is nothing to send */}
+          {lead.stage !== "NEW" && (
+            <PlanPanel
+              key={`plan-${data.links[0]?.id ?? ""}-${lead.planName ?? ""}`}
+              data={data}
+              plans={plans.data ?? []}
+              admin={admin}
+              onChanged={reload}
+            />
+          )}
           {data.sale && (
             <SaleFormPanel
               key={`form-${data.sale.submittedAt}`}
@@ -763,20 +877,32 @@ export default function LeadPage({
                 </div>
               )}
               <div>
+                <dt>Status</dt>
+                <dd>
+                  {lead.status ? STATUS_WORDS[lead.status] : "Not called"}
+                  {lead.reason
+                    ? `, ${REASON_WORDS[lead.reason].toLowerCase()}`
+                    : ""}
+                  {lead.status === "FOLLOW_UP" && lead.followUpOn
+                    ? `, call ${shortDate(lead.followUpOn)}`
+                    : ""}
+                </dd>
+              </div>
+              <div>
+                <dt>Payment link</dt>
+                <dd className="num">
+                  {lead.lastLinkAt
+                    ? `Sent ${shortDate(lead.lastLinkAt)}`
+                    : "No"}
+                </dd>
+              </div>
+              <div>
                 <dt>Doctor</dt>
                 <dd>{lead.doctors ?? "None yet"}</dd>
               </div>
               <div>
-                <dt>Signed up</dt>
-                <dd className="num">{shortDate(lead.createdAt)}</dd>
-              </div>
-              <div>
-                <dt>BMI</dt>
-                <dd className="num">{lead.bmi ?? "Not given"}</dd>
-              </div>
-              <div>
                 <dt>Blood test</dt>
-                <dd>{reportWords(lead)}</dd>
+                <dd>{bloodTestWords(lead)}</dd>
               </div>
               <div>
                 <dt>Consultation</dt>
@@ -828,6 +954,52 @@ export default function LeadPage({
             </dl>
           </section>
 
+          <section className={surfaceStyles.panel} aria-labelledby="signup-h">
+            <h2 id="signup-h" className={surfaceStyles.h2}>
+              Sign-up
+            </h2>
+            <dl className={s.facts}>
+              <div>
+                <dt>Signed up</dt>
+                <dd className="num">{when(lead.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Got as far as</dt>
+                <dd className="num">
+                  {lead.onboardingDone
+                    ? "Finished sign-up"
+                    : !lead.verified
+                      ? "Gave their number. Did not enter the code"
+                      : `Signed in. Step ${lead.onboardingStep} of 8`}
+                </dd>
+              </div>
+              {(
+                [
+                  ["Age", lead.age],
+                  ["Gender", lead.gender],
+                  ["Height", lead.heightCm && `${lead.heightCm} cm`],
+                  ["Weight", lead.weightKg && `${lead.weightKg} kg`],
+                  ["BMI", lead.bmi],
+                  ["Conditions", lead.conditions],
+                  ["Tried before", lead.triedBefore],
+                  [
+                    "Wanted",
+                    lead.firstStep === "LAB"
+                      ? "Home blood tests"
+                      : lead.firstStep === "UPLOAD"
+                        ? "To upload their own report"
+                        : null,
+                  ],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd className="num">{value || "Not given"}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
           {data.payments.length > 0 && (
             <section className={surfaceStyles.panel} aria-labelledby="pay-h">
               <h2 id="pay-h" className={surfaceStyles.h2}>
@@ -842,7 +1014,9 @@ export default function LeadPage({
                         {formatRupees(pay.amountRupees)}, {pay.title}
                       </strong>
                       {pay.paymentId && (
-                        <span className={`${s.reply} num`}>{pay.paymentId}</span>
+                        <span className={`${s.reply} num`}>
+                          {pay.paymentId}
+                        </span>
                       )}
                     </span>
                   </li>

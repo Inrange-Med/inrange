@@ -185,10 +185,56 @@ def main():
     s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {})
     step("a call note needs something in it", s == 400, b)
     tomorrow = (datetime.now(IST) + timedelta(days=1)).date().isoformat()
-    s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {"callStatus": "CALL_BACK", "remark": "Asked to call after 6", "followUpOn": tomorrow})
+    s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {"callStatus": "FOLLOW_UP", "remark": "Asked to call after 6", "followUpOn": tomorrow})
     step("the salesperson notes a call and when to call again", s == 200, b)
     lead = call("GET", "/api/sales/patients", seller)[1]["data"][0]
-    step("the lead shows the note", lead["callStatus"] == "CALL_BACK" and lead["followUpOn"] == tomorrow and lead["remark"] == "Asked to call after 6", lead)
+    step("the lead shows the note", lead["status"] == "FOLLOW_UP" and lead["followUpOn"] == tomorrow and lead["remark"] == "Asked to call after 6", lead)
+    s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {"callStatus": "FOLLOW_UP"})
+    step("a follow-up needs its day", s == 400, b)
+    s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {"callStatus": "LOST"})
+    step("lost needs its reason", s == 400, b)
+    s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {"callStatus": "LOST", "reason": "MONEY"})
+    lead = call("GET", "/api/sales/patients", seller)[1]["data"][0]
+    step("marked lost with a reason; the day to call again is gone", s == 200 and lead["status"] == "LOST"
+         and lead["reason"] == "MONEY" and lead["followUpOn"] is None and lead["callBy"] is None, lead)
+    s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {"remark": "Called back, wants the plan"})
+    lead = call("GET", "/api/sales/patients", seller)[1]["data"][0]
+    step("a remark alone keeps the status", s == 200 and lead["status"] == "LOST" and lead["remark"] == "Called back, wants the plan", lead)
+    s, b = call("GET", "/api/sales/numbers", seller)
+    step("the day's count: seven days, today first, with today's calls", s == 200 and len(b["data"]) == 7
+         and b["data"][0]["day"] == datetime.now(IST).date().isoformat() and b["data"][0]["calls"] >= 3, b)
+    # a new sign-up goes to a salesperson switched on for new leads, and is to be called within 30 minutes
+    s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"newLeads": True})
+    step("admin switches new leads on for the salesperson", s == 200 and next(x for x in b["data"] if x["id"] == str(sid))["newLeads"] is True, b)
+    newcomer = f"980008{RUN}"
+    sign_in(newcomer)
+    s, b = call("GET", f"/api/sales/patients?q={newcomer}", admin)
+    got = b["data"][0] if s == 200 and b["data"] else {}
+    step("a new sign-up is given to a salesperson by itself, not called yet, with the time to call by",
+         got.get("salespersonId") and got.get("status") is None and got.get("callBy"), b)
+    # a number given on the free check is a lead before any code is entered, with what they answered
+    typed = f"980009{RUN}"
+    s, b = call("POST", "/api/leads", None, {"mobile": typed, "firstName": "Typed", "lastName": "Only", "email": "typed@example.com", "consent": True,
+                "firstStep": "LAB", "answers": {"gender": "Female", "ageYears": 41, "heightCm": 160, "weightKg": 82, "weightLossExperience": ["SELF_DIET"],
+                                                 "noConditions": False, "conditions": [{"code": "T2D"}]}})
+    step("the free check hands over a number with consent", s == 200, b)
+    s, b = call("GET", f"/api/sales/patients?q={typed}", admin)
+    got = b["data"][0] if s == 200 and b["data"] else {}
+    step("it is a lead at once: named, not verified, with its answers, the Nano plan not paid, to be called",
+         got.get("name") == "Typed Only" and got.get("verified") is False and got.get("age") == 41 and got.get("bmi") == 32
+         and got.get("conditions") == "Type 2 diabetes" and got.get("firstStep") == "LAB" and got.get("nanoPaid") is False
+         and got.get("stage") == "NEW" and got.get("callBy") and got.get("salespersonId"), got)
+    typed_id = got.get("id")
+    s, b = call("POST", f"/api/sales/patients/{typed_id}/nano-link", admin)
+    step("a payment link for the Nano plan is made", s == 200 and b["data"]["url"].startswith("http") and b["data"]["amountRupees"] > 0, b)
+    d = call("GET", f"/api/sales/patients/{typed_id}", admin)[1]["data"]
+    step("the lead shows the link waiting", d["nanoLink"] and d["nanoLink"]["status"] == "CREATED" and d["lead"]["nanoLinkAt"] and d["nano"]["priceRupees"] == b["data"]["amountRupees"], d.get("nanoLink"))
+    s, b = call("POST", f"/api/sales/payment-links/{d['nanoLink']['id']}/cancel", admin)
+    step("and it can be withdrawn", s == 200 and call("GET", f"/api/sales/patients/{typed_id}", admin)[1]["data"]["nanoLink"] is None, b)
+    s, b = call("POST", "/api/leads", None, {"mobile": typed, "consent": False})
+    step("without consent nothing is kept (and nothing is said)", s == 200, b)
+    s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"newLeads": False})
+    step("and new leads are switched off again", s == 200, b)
     s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller2, {"remark": "x"})
     step("another salesperson cannot write on the lead", s == 404, b)
     s, b = call("PUT", f"/api/sales/patients/{pid}/sale-form", seller, {"condition": "Obesity"})
@@ -243,7 +289,7 @@ def main():
          p["coach"] is not None and p["fitnessCoach"] is not None and p["fitnessCoach"]["startsOn"] > datetime.now(IST).date().isoformat(), p)
     d = call("GET", f"/api/sales/patients/{pid}", seller)[1]["data"]
     step("the salesperson sees the sale, filled in from the payment, with the form to fill in",
-         d["lead"]["stage"] == "ON_PLAN" and d["lead"]["formDue"] is True and d["sale"]["paymentId"].startswith("pay_")
+         d["lead"]["stage"] == "ON_PLAN" and d["lead"]["status"] == "WON" and d["lead"]["formDue"] is True and d["sale"]["paymentId"].startswith("pay_")
          and d["sale"]["amountRupees"] == plan["priceRupees"] and d["sale"]["salesperson"] == names[SELLER] and d["sale"]["submittedAt"] is None, d["sale"])
     s, b = call("PUT", f"/api/sales/patients/{pid}/sale-form", seller,
                 {"condition": "Obesity", "programme": "Weight care", "note": "Starts Monday"})

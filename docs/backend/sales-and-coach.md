@@ -134,7 +134,11 @@ One list of leads with five views (To do, Calls, To close, On a plan, All) and o
 is what the team's sheet tracks: contact, BMI, what was paid, blood test and report status, the consultation and its
 doctor with Join, whether a prescription was sent and whether it has a GLP-1 medicine, the condition written on it, the
 last medicine order, the plan, the coach. Never a report, a lab value, the prescription or the doctor's notes.
-- After a call: call status, remark, call-again date (`lead_updates`).
+- After a call (1 Dec 2026 call, the team's sheet): status `FOLLOW_UP` (needs a day), `NO_RESPONSE`, `HOLD` or `LOST` (needs a reason: `NOT_INTERESTED`, `MONEY`, `LATER`, `OTHER`), and a remark (`lead_updates`). A lead's `status` is the last one marked, or `WON` once a payment comes in after it. No status: not called.
+- New sign-ups go by themselves to a salesperson with `new_leads` on (Team, "Gets new leads"), fewest open leads first; test numbers only to test salespeople (`lib/leads.ts`). A lead not called and not paid carries `callBy`: 30 minutes of working time after sign-up. No email is sent when it passes: the list shows "Late" and the count on top.
+- A number is a lead the moment it is given: the free check's details step posts to `POST /api/leads` (public; name, email, mobile, consent, the answers) before any code. The answers are kept in `lead_captures`, never on the profile (the number is not proven yet); the sales list reads the profile first, then the capture. Each lead says `verified`, `onboardingStep`, `onboardingDone`, age, gender, height, weight, BMI, conditions, what they tried, and the first step they chose.
+- The Nano plan is the first consultation with the blood tests (the cheapest `care_packages` row with lab tests). `nanoPaid`, `nanoPaidAt`, a waiting link (`nanoLinkAt`) and the collection day (`labOn`) are on every lead. `POST /sales/patients/:id/nano-link` makes its payment link (`payment_links.purpose = 'CARE_PACKAGE'`); paid, the patient holds the blood test credit exactly as when they pay in the app.
+- `GET /sales/numbers`: the last 7 days of new leads, calls, links sent, payments and rupees received.
 - Payment link, or a Razorpay payment ID for money already taken.
 - Sales form, once the plan is paid: customer, plan, amount, payment ID and salesperson come from the payment; the
   salesperson picks the condition and the programme and adds remarks (`PUT /sales/patients/:id/sale-form`).

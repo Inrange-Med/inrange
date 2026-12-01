@@ -9,7 +9,7 @@
     3  Your BMI       the number on the Indian scale, what it means, the risk, how much to lose
     4  Health         conditions
     5  Health         what they have tried
-    6  Your details   name, email, mobile and consent (nothing is sent yet)
+    6  Your details   name, email, mobile and consent (no code yet; the number goes to the sales team as a lead)
     7  Next steps     what happens next and the doctors, and the first step to choose: home blood
                       tests, or a recent report to upload
     8  Your code      the 6-digit code, sent as the screen opens; then onboarding, which saves the
@@ -40,7 +40,7 @@ import {
   HEIGHT_CM,
   WEIGHT_KG,
 } from "@/lib/onboarding/answerLists";
-import { bmiFrom, readFreeCheck, saveFreeCheck, type FirstStep, type FreeCheckAnswers } from "@/lib/onboarding/freeCheck";
+import { bmiFrom, readFreeCheck, saveFreeCheck, sendLead, type FirstStep, type FreeCheckAnswers } from "@/lib/onboarding/freeCheck";
 import { isValidMobile } from "@/lib/format/phone";
 import { getSessionUser, homePathFor } from "@/lib/session/authSession";
 import { updateReminderSettings } from "@/services/patientProfileService";
@@ -577,6 +577,7 @@ export default function FreeCheck() {
   const choose = (first: FirstStep) => {
     const answers = answersOf(d, identity, first);
     if (answers) saveFreeCheck(answers);
+    if (answers) sendLead(answers);
     setFirstStep(first);
     go(at("code"));
   };
@@ -679,6 +680,7 @@ export default function FreeCheck() {
           onDone={() => {
             const answers = answersOf(d, identity);
             if (answers) saveFreeCheck(answers);
+            if (answers) sendLead(answers);
             go(at("plan"));
           }}
         />

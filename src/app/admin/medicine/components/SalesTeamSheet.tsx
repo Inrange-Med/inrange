@@ -143,6 +143,27 @@ export default function SalesTeamSheet({
                   )}
                 </span>
                 <span className={s.chips}>
+                  {p.canSignIn && (
+                    <button
+                      type="button"
+                      className={s.chip}
+                      role="switch"
+                      aria-checked={p.newLeads}
+                      data-on={p.newLeads || undefined}
+                      disabled={busy}
+                      onClick={() =>
+                        change(
+                          () =>
+                            updateSalesperson(p.id, { newLeads: !p.newLeads }),
+                          p.newLeads
+                            ? `${p.fullName} no longer gets new leads`
+                            : `New leads now go to ${p.fullName}`,
+                        )
+                      }
+                    >
+                      {p.newLeads ? "Gets new leads" : "No new leads"}
+                    </button>
+                  )}
                   {p.rank !== null && (
                     <>
                       <button

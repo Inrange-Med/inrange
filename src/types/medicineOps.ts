@@ -362,6 +362,8 @@ export type Salesperson = {
   patients: number;
   /** they have a sign-in to the sales panel (a mobile number nobody else uses, and on the team) */
   canSignIn: boolean;
+  /** new sign-ups are given to them by themselves */
+  newLeads: boolean;
   /** plans they sold that the patient has paid for, and those still waiting for payment */
   plansSold: number;
   plansWaiting: number;

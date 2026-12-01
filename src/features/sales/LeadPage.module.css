@@ -217,3 +217,41 @@
     display: none;
   }
 }
+
+/* the day's count: one line, the last 7 days behind it */
+.days {
+  margin-bottom: 16px;
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+}
+.days summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.days summary strong {
+  font-weight: 600;
+  color: var(--alert);
+}
+.dayTable {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.dayTable th,
+.dayTable td {
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid var(--hair);
+  text-align: left;
+  font-weight: 400;
+}
+.dayTable th {
+  border-top: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}

@@ -24,6 +24,7 @@ import { salesRoutes } from "./routes/sales.ts";
 import { coachRoutes } from "./routes/coach.ts";
 import { adminSalesRoutes } from "./routes/adminSales.ts";
 import { adminLabRoutes } from "./routes/adminLabs.ts";
+import { captureLead } from "./lib/leads.ts";
 
 // A database socket closing after a response can raise an error nobody awaits; in Deno that kills the
 // worker and the gateway keeps routing requests to it until it times out. Log it instead of dying.
@@ -58,6 +59,13 @@ app.post("/api/waitlist", async (c) => {
   await sql`insert into waitlist (programme, name, mobile, city, consented_at)
             values (${w.programme!}, ${name}, ${mobile}, ${city}, now()) on conflict (programme, mobile) do nothing`;
   return ok(c, null, "You are on the waitlist");
+});
+
+// the free check's details step (FreeCheck.tsx): the number becomes a lead before the code is asked for. Always
+// answers ok: the visitor's next screen never waits on it, and it says nothing about whose number it is.
+app.post("/api/leads", async (c) => {
+  await captureLead(await body<Record<string, unknown>>(c)).catch((e) => console.error("lead capture", (e as Error).message));
+  return ok(c, null);
 });
 
 app.get("/api/health", (c) => c.json({

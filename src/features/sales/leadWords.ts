@@ -1,26 +1,66 @@
 /** The words the sales screens share: where a lead stands, and how a call went. */
 
 import { clockTime, relativeDayName, shortDate } from "@/lib/format/dateTime";
-import type { CallStatus, Lead, LeadStage } from "@/types/sales";
+import { formatRupees } from "@/lib/format/money";
+import type { Lead, LeadStage, LeadStatus, LostReason } from "@/types/sales";
 
 export const STAGE_WORDS: Record<LeadStage, string> = {
-  NEW: "Signed up, not paid",
-  PAID: "Paid, blood test to book",
+  NEW: "Nano plan not paid",
+  PAID: "Nano plan paid, blood test not booked",
   TEST_BOOKED: "Blood test booked",
   REPORT_IN: "Report in, consultation to book",
   CONSULT_BOOKED: "Consultation booked",
   CONSULTED: "Consultation done, no plan yet",
-  LINK_SENT: "Payment link sent",
+  LINK_SENT: "Plan link sent",
   ON_PLAN: "On a plan",
 };
 
-export const CALL_WORDS: Record<CallStatus, string> = {
-  SPOKE: "Spoke",
-  NO_ANSWER: "No answer",
-  CALL_BACK: "Call back",
-  INTERESTED: "Interested",
-  NOT_INTERESTED: "Not interested",
+/** The blood test, in a few words; never the report itself. */
+export function bloodTestWords(lead: Lead) {
+  if (lead.eligibilityStage === "APPROVED") return "Report reviewed";
+  if (lead.eligibilityStage === "UNDER_REVIEW") return "Report in";
+  if (lead.eligibilityStage === "NOT_APPROVED") return "New report needed";
+  if (lead.eligibilityStage === "SAMPLE_COLLECTED") return "Sample collected";
+  if (lead.eligibilityStage === "LAB_SCHEDULED")
+    return lead.labOn
+      ? `Blood test booked, ${shortDate(lead.labOn)}`
+      : "Blood test booked";
+  return "Blood test not booked";
+}
+
+export const STATUS_WORDS: Record<LeadStatus, string> = {
+  FOLLOW_UP: "Follow up",
+  NO_RESPONSE: "No response",
+  HOLD: "On hold",
+  LOST: "Lost",
+  WON: "Won",
 };
+
+export const REASON_WORDS: Record<LostReason, string> = {
+  NOT_INTERESTED: "Not interested",
+  MONEY: "Money issue",
+  LATER: "Will buy later",
+  OTHER: "Other",
+};
+
+/** A lead nobody has called yet. Late once 30 minutes of working time have passed since sign-up. */
+export function callDue(lead: Lead): { late: boolean } | null {
+  if (!lead.callBy) return null;
+  return { late: new Date(lead.callBy).getTime() < Date.now() };
+}
+
+/** The status filter beside the search. */
+export const STATUS_FILTERS = [
+  { value: "", label: "Any status" },
+  { value: "NONE", label: "Not called" },
+  { value: "FOLLOW_UP", label: "Follow up" },
+  { value: "NO_RESPONSE", label: "No response" },
+  { value: "HOLD", label: "On hold" },
+  { value: "WON", label: "Won" },
+  { value: "LOST", label: "Lost" },
+] as const;
+export const hasStatus = (lead: Lead, filter: string) =>
+  !filter || (filter === "NONE" ? !lead.status : lead.status === filter);
 
 /** "Today, 5:30 pm", "Tomorrow, 9 am", "Thu 26 Nov, 5:30 pm" */
 export function callWhen(iso: string) {
@@ -35,26 +75,48 @@ const todayIso = () =>
 
 /** A day to call again that has come. */
 export const followUpDue = (lead: Lead) =>
-  Boolean(lead.followUpOn && lead.followUpOn <= todayIso());
+  Boolean(
+    lead.status === "FOLLOW_UP" &&
+      lead.followUpOn &&
+      lead.followUpOn <= todayIso(),
+  );
 
-/** The lists a salesperson works from. */
+/** The lists a salesperson works from. `help` says what to do with the leads in it. */
 export const VIEWS = [
-  { value: "todo", label: "To do" },
-  { value: "calls", label: "Calls" },
-  { value: "close", label: "To close" },
-  { value: "plan", label: "On a plan" },
-  { value: "all", label: "All" },
+  {
+    value: "todo",
+    label: "To do",
+    help: "Everything that needs you today, most urgent first.",
+  },
+  {
+    value: "unpaid",
+    label: "Not paid",
+    help: "They have not paid for the Nano plan (first consultation and blood tests). Call them. Send the payment link on WhatsApp.",
+  },
+  {
+    value: "paid",
+    label: "Paid",
+    help: "They paid for the Nano plan. The care team books the blood test and the consultation. You join the consultation, then send the plan.",
+  },
+  {
+    value: "plan",
+    label: "On a plan",
+    help: "They bought a plan. Fill in the sales form.",
+  },
+  { value: "all", label: "All", help: "" },
 ] as const;
 export type View = (typeof VIEWS)[number]["value"];
 
 export function inView(lead: Lead, view: View) {
   if (view === "all") return true;
-  if (view === "calls") return Boolean(lead.nextCallAt);
-  if (view === "close")
-    return lead.stage === "CONSULTED" || lead.stage === "LINK_SENT";
   if (view === "plan") return lead.stage === "ON_PLAN";
-  // to do: a follow-up that is due, a call today or tomorrow, a sale to close, a sales form to fill in
+  if (view === "unpaid") return lead.stage === "NEW";
+  if (view === "paid") return lead.stage !== "NEW" && lead.stage !== "ON_PLAN";
+  // a lead marked lost or on hold is out of the way until someone changes it
+  if (lead.status === "LOST" || lead.status === "HOLD") return lead.formDue;
+  // to do: a new lead to call, a follow-up that is due, a call today or tomorrow, a sale to close, a sales form
   return (
+    Boolean(lead.callBy) ||
     followUpDue(lead) ||
     lead.formDue ||
     lead.stage === "CONSULTED" ||
@@ -64,4 +126,107 @@ export function inView(lead: Lead, view: View) {
         ["Today", "Tomorrow"].includes(relativeDayName(lead.nextCallAt)),
     )
   );
+}
+
+/**
+ * The one thing to do next for a lead, and whose turn it is. `words` is the pill on the list; `line` and `small`
+ * are the banner on the lead's page. Tone "pending": nothing for the salesperson, someone else moves next.
+ */
+export function nextAction(lead: Lead): {
+  words: string;
+  line: string;
+  small?: string;
+  tone: "new" | "ok" | "pending" | "late";
+} {
+  if (lead.formDue)
+    return {
+      words: "Fill in the sales form",
+      line: "Fill in the sales form.",
+      tone: "new",
+    };
+  const due = callDue(lead);
+  if (due)
+    return {
+      words: due.late ? "Late. Call now" : "Call now",
+      line: due.late ? "Late. Call them now." : "New lead. Call them now.",
+      small:
+        "Get the Nano plan paid: send the payment link below. A new lead is called within 30 minutes.",
+      tone: due.late ? "late" : "new",
+    };
+  if (lead.status === "LOST")
+    return {
+      words: "Lost",
+      line: "Marked lost.",
+      small: lead.reason ? REASON_WORDS[lead.reason] : undefined,
+      tone: "pending",
+    };
+  if (lead.status === "HOLD")
+    return { words: "On hold", line: "On hold.", tone: "pending" };
+  if (followUpDue(lead))
+    return {
+      words: "Call again today",
+      line: "Call them today.",
+      tone: "new",
+    };
+  switch (lead.stage) {
+    case "ON_PLAN":
+      return {
+        words: lead.planName ?? "On a plan",
+        line: "Done. They are on a plan.",
+        small: lead.planName ?? undefined,
+        tone: "ok",
+      };
+    case "LINK_SENT":
+      return {
+        words: "Plan link sent",
+        line: `Waiting for payment of ${formatRupees(lead.linkRupees ?? 0)}.`,
+        small: "This page updates by itself when they pay.",
+        tone: "pending",
+      };
+    case "CONSULTED":
+      return { words: "Send the plan", line: "Send the plan.", tone: "new" };
+    case "CONSULT_BOOKED":
+      return {
+        words: "Join the consultation",
+        line: `Join the consultation: ${callWhen(lead.nextCallAt!).toLowerCase()}.`,
+        small: `${lead.nextCallDoctor ?? "The doctor"} goes first. Then you explain the plan.`,
+        tone: "new",
+      };
+    case "REPORT_IN":
+      return {
+        words: "Care team books the consultation",
+        line: "Report in. The care team books the consultation.",
+        small: "Nothing for you yet. You join the consultation.",
+        tone: "pending",
+      };
+    case "TEST_BOOKED":
+      return {
+        words: "Waiting for the report",
+        line: `${bloodTestWords(lead)}. Waiting for the report.`,
+        small: "Nothing for you yet.",
+        tone: "pending",
+      };
+    case "PAID":
+      return {
+        words: "Care team books the blood test",
+        line: "Nano plan paid. Blood test not booked yet.",
+        small:
+          "They can book it in the app. If they do not, the care team calls and books it. Nothing for you yet.",
+        tone: "pending",
+      };
+    default:
+      return lead.nanoLinkAt
+        ? {
+            words: "Nano link sent. Follow up",
+            line: `Nano plan link sent ${shortDate(lead.nanoLinkAt)}. Not paid yet.`,
+            small: "Call them and get it paid.",
+            tone: "new",
+          }
+        : {
+            words: "Call. Get Nano plan paid",
+            line: "Not paid for the Nano plan. Call them.",
+            small: "Send the payment link below on WhatsApp.",
+            tone: "new",
+          };
+  }
 }

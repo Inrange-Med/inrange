@@ -37,7 +37,7 @@
 //   POST  /admin/coaches                               { fullName, mobile } (admin)
 //   GET   /admin/salespeople                           the sales team, best first, with each one's numbers (admin)
 //   POST  /admin/salespeople                           { fullName, mobile? } joins at the bottom of the ranking (admin)
-//   PATCH /admin/salespeople/:id                       any of { fullName, mobile, active, rank } (admin)
+//   PATCH /admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads } (admin)
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { TransactionSql } from "postgres";
@@ -1031,6 +1031,7 @@ opsRoutes.patch("/admin/team/:id", async (c) => {
  */
 const salespeople = () => sql`
   select s.id::text as id, s.full_name as "fullName", s.mobile, s.active, (s.user_id is not null and s.active) as "canSignIn",
+    (s.new_leads and s.active) as "newLeads",
     case when s.active then (row_number() over (partition by s.active order by s.rank, s.id))::int end as rank,
     (select count(*) from patient_profiles p where p.salesperson_id = s.id)::int as patients,
     (select count(*) from plan_recommendations r where r.salesperson_id = s.id and exists (
@@ -1108,10 +1109,12 @@ opsRoutes.post("/admin/salespeople", async (c) => {
 opsRoutes.patch("/admin/salespeople/:id", async (c) => {
   await admin(c);
   const id = intParam(c.req.param("id"), "salesperson");
-  const b = await body<{ fullName?: unknown; mobile?: unknown; active?: unknown; rank?: unknown }>(c);
+  const b = await body<{ fullName?: unknown; mobile?: unknown; active?: unknown; rank?: unknown; newLeads?: unknown }>(c);
   await sql.begin(async (tx) => {
     const [s] = await tx`select * from salespeople where id = ${id} for update`;
     if (!s) fail(404, "That salesperson was not found.");
+    // new sign-ups go to them by themselves (lib/leads.ts)
+    if (typeof b.newLeads === "boolean") await tx`update salespeople set new_leads = ${b.newLeads} where id = ${id}`;
     if (b.fullName !== undefined) {
       const fullName = salesName(b.fullName);
       if (fullName.length < 2) fail(400, "Add the salesperson's full name.");

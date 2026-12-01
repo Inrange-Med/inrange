@@ -20,7 +20,9 @@ import type {
   Lead,
   LeadDetail,
   LinkForm,
+  LostReason,
   PlanOnSale,
+  SalesDay,
   SaleForm,
   SalesMe,
 } from "@/types/sales";
@@ -44,6 +46,11 @@ export async function listLeads(q = "", salespersonId = ""): Promise<Lead[]> {
   );
 }
 
+/** The last 7 days, today first. */
+export async function listSalesDays(): Promise<SalesDay[]> {
+  return listFrom<SalesDay>(await apiRequest("/api/sales/numbers"), "days");
+}
+
 export async function getLead(id: string): Promise<LeadDetail> {
   return (
     await apiRequest<ApiEnvelope<LeadDetail>>(`/api/sales/patients/${id}`)
@@ -54,6 +61,7 @@ export async function addLeadUpdate(
   id: string,
   update: {
     callStatus: CallStatus | null;
+    reason: LostReason | null;
     remark: string;
     followUpOn: string | null;
   },
@@ -80,6 +88,15 @@ export async function makeSalesLink(patientId: string, form: LinkForm) {
     body: form,
   });
   return { url: body.data!.url, message: body.message ?? "Link made" };
+}
+
+/** Makes the Nano plan's payment link (the first consultation and the blood tests). */
+export async function makeNanoLink(patientId: string) {
+  const body = await apiRequest<ApiEnvelope<{ url: string }>>(
+    `/api/sales/patients/${patientId}/nano-link`,
+    { method: "POST" },
+  );
+  return body.data!.url;
 }
 
 /** `check` asks Razorpay whether the link was paid; `cancel` withdraws it. Returns the server's words. */

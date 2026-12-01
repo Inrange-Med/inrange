@@ -556,7 +556,10 @@ export async function addSalesperson(input: {
 export async function updateSalesperson(
   id: string,
   changes: Partial<
-    Pick<Salesperson, "fullName" | "active"> & { mobile: string; rank: number }
+    Pick<Salesperson, "fullName" | "active" | "newLeads"> & {
+      mobile: string;
+      rank: number;
+    }
   >,
 ): Promise<Salesperson[]> {
   return listFrom<Salesperson>(

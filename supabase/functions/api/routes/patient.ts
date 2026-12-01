@@ -27,14 +27,14 @@ export const patientRoutes = new Hono();
 // bumped with the frontend's (src/lib/onboarding/answerLists.ts) whenever a wording changes
 const CONSENT_VERSION = "2026-11";
 const REQUIRED_CONSENTS = ["TERMS", "PRIVACY", "HEALTH_DATA", "TELECONSULT"];
-const EXPERIENCES = [
+export const EXPERIENCES = [
   { code: "FIRST_TIME", label: "This is my first real attempt" },
   { code: "SELF_DIET", label: "Diet and exercise on my own" },
   { code: "PROGRAMME", label: "A dietitian, gym programme or app" },
   { code: "DOCTOR_MEDS", label: "Medicine prescribed by a doctor" },
   { code: "SURGERY", label: "Weight-loss surgery" },
 ];
-const CONDITIONS = [
+export const CONDITIONS = [
   { code: "T2D", label: "Type 2 diabetes" },
   { code: "PREDIABETES", label: "Prediabetes" },
   { code: "BP", label: "High blood pressure" },

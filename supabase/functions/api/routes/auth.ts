@@ -16,6 +16,7 @@ import { body, fail, ok } from "../lib/http.ts";
 import { issueToken, requireUser, type Role } from "../lib/auth.ts";
 import { env, isTestMobile, live } from "../lib/env.ts";
 import { sendOtpSms, smsLive } from "../integrations/sms.ts";
+import { assignNewLead } from "../lib/leads.ts";
 
 export const auth = new Hono();
 
@@ -122,7 +123,10 @@ async function signIn(c: Context, mobile: string) {
   const [user] = await sql`
     insert into users (mobile) values (${mobile})
     on conflict (mobile) do update set mobile = excluded.mobile
-    returning id, role, full_name, mobile, onboarding_completed, desks`;
+    returning id, role, full_name, mobile, onboarding_completed, desks, (xmax = 0) as fresh`;
+  // a new number is a new lead: it goes to a salesperson by itself (never holds up the sign-in)
+  if (user.fresh && user.role === "PATIENT")
+    await assignNewLead(user.id, mobile).catch((e) => console.error("new lead", (e as Error).message));
   const [session] = await sql`insert into auth_sessions (user_id) values (${user.id}) returning id`;
   const accessToken = await issueToken(user as unknown as { id: number; role: Role; full_name: string | null }, session.id);
   const nextScreen = user.role === "PATIENT" && !user.onboarding_completed ? "ONBOARDING" : "DASHBOARD";
