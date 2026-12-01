@@ -136,6 +136,8 @@ export type Lead = {
   coachName: string | null;
   fitnessCoachName: string | null;
   eligibilityStage: string;
+  /** how they came in: their own report, or the home blood tests; null before either */
+  reportPath: "OWN_REPORT" | "LAB_TEST" | null;
   /** paid for the blood tests, collection not booked yet */
   labCredit: boolean;
   /** everything they have paid, what the last payment was for, and when */
