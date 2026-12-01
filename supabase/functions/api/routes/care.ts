@@ -44,7 +44,7 @@ const URGENT_WORDS = /chest pain|breathless|can'?t breathe|faint|unconscious|vom
 // ---------- helpers ----------
 
 /** YYYY-MM-DD within today..today+60 (India time), else 400. */
-function bookableDate(raw: string | undefined): string {
+export function bookableDate(raw: string | undefined): string {
   if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) fail(400, "Choose a valid date.");
   const today = todayIST();
   const last = new Date(Date.parse(today) + BOOKING_DAYS_AHEAD * 86400_000).toISOString().slice(0, 10);
@@ -58,7 +58,7 @@ function bookableDate(raw: string | undefined): string {
  * doctor who has set none. Days off get none. Slots that already exist (booked, held, blocked) are
  * left as they are; changing hours removes only open future slots (routes/doctor.ts).
  */
-async function prepareSlots(date: string) {
+export async function prepareSlots(date: string) {
   await sql`update doctor_slots set status = 'Available', held_by = null, held_until = null
             where status = 'Held' and held_until < now()`;
   await sql`

@@ -19,6 +19,7 @@ import type {
   CallStatus,
   Lead,
   LeadDetail,
+  LeadSlots,
   LinkForm,
   LostReason,
   PlanOnSale,
@@ -88,6 +89,36 @@ export async function makeSalesLink(patientId: string, form: LinkForm) {
     body: form,
   });
   return { url: body.data!.url, message: body.message ?? "Link made" };
+}
+
+/** A day's free times for a lead's consultation, with one doctor or any of theirs. */
+export async function getLeadSlots(
+  patientId: string,
+  date: string,
+  doctorId: string,
+): Promise<LeadSlots> {
+  const query = new URLSearchParams({ date });
+  if (doctorId) query.set("doctorId", doctorId);
+  return (
+    await apiRequest<ApiEnvelope<LeadSlots>>(
+      `/api/sales/patients/${patientId}/slots?${query}`,
+    )
+  ).data!;
+}
+
+/** Books a consultation for the lead, or moves the one booked (`moveId`) to another time. */
+export async function bookLeadConsultation(
+  patientId: string,
+  slotId: string,
+  moveId?: string,
+): Promise<string> {
+  const body = await apiRequest<{ message?: string }>(
+    moveId
+      ? `/api/sales/consultations/${moveId}/move`
+      : `/api/sales/patients/${patientId}/consultations`,
+    { method: "POST", body: { slotId } },
+  );
+  return body?.message ?? "Done";
 }
 
 /** Makes the Nano plan's payment link (the first consultation and the blood tests). */
