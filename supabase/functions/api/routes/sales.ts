@@ -8,7 +8,9 @@
 //   GET  /sales/plans                           the plans on sale: price, what each includes, the discount I may give
 //   GET  /sales/patients?q=&salespersonId=      the leads, the ones to act on first
 //   GET  /sales/patients/:patientId             one lead, end to end
-//   POST /sales/patients/:patientId/updates     { callStatus?, remark?, followUpOn? } a note after a call
+//   GET  /sales/numbers                         the last 7 days: new leads, calls, links sent, payments
+//   POST /sales/patients/:patientId/updates     { callStatus?, reason?, remark?, followUpOn? } a note after a call:
+//                                               FOLLOW_UP needs followUpOn, LOST needs reason
 //   PUT  /sales/patients/:patientId/sale-form   { condition, programme, note } the sales form, after the payment
 //   POST /sales/patients/:patientId/payment-links  { planId, discountPercent?, coachPreference?, note? } makes the link;
 //                                               when it is paid the plan starts by itself
@@ -27,6 +29,7 @@ import * as links from "../lib/paymentLinks.ts";
 import { callLink } from "../lib/callLinks.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
+import { callBy } from "../lib/leads.ts";
 
 export const salesRoutes = new Hono();
 
@@ -80,6 +83,7 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
     : sql``;
   const rows = await sql`
     select pu.id::text as id, ${name} as name, pu.mobile, pu.email, ${iso("pu.created_at")} as "createdAt",
+      pp.age_years as age, pp.gender,
       case when pp.height_cm > 0 and pp.weight_kg > 0 then round((pp.weight_kg / ((pp.height_cm / 100.0) ^ 2))::numeric, 1)::float end as bmi,
       pp.salesperson, pp.salesperson_id::text as "salespersonId",
       (select string_agg(d.full_name, ', ' order by t.added_at, t.doctor_id) from care_team_doctors t
@@ -95,7 +99,10 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
       to_char(lc.at, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as "lastConsultAt", lc.doctor as "lastConsultDoctor",
       rx.sent as "prescriptionSentAt", rx.glp as "glp1Prescribed",
       ${iso("lo.placed_at")} as "lastOrderAt",
-      lu.call_status as "callStatus", lu.remark, to_char(lu.follow_up_on, 'YYYY-MM-DD') as "followUpOn", ${iso("lu.created_at")} as "lastNoteAt"
+      ls.call_status as "callStatus", ls.reason, to_char(ls.follow_up_on, 'YYYY-MM-DD') as "followUpOn", ${iso("ls.created_at")} as "statusAt",
+      lu.remark, ${iso("lu.created_at")} as "lastNoteAt", lu.notes::int as notes,
+      (select to_char(max(l.created_at) at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') from payment_links l
+        where l.patient_id = pu.id and l.purpose = 'PLAN') as "lastLinkAt"
     from users pu
     left join patient_profiles pp on pp.user_id = pu.id
     left join eligibility e on e.user_id = pu.id
@@ -120,15 +127,28 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
         x.items::text ~* ${GLP1} as glp
       from prescriptions x where x.patient_id = pu.id and x.status = 'SIGNED' order by coalesce(x.sent_at, x.signed_at) desc limit 1) rx on true
     left join lateral (select o.placed_at from medicine_orders o where o.patient_id = pu.id order by o.id desc limit 1) lo on true
-    left join lateral (select u.call_status, u.remark, u.follow_up_on, u.created_at from lead_updates u
-      where u.patient_id = pu.id order by u.created_at desc limit 1) lu on true
+    left join lateral (select (array_agg(u.remark order by u.created_at desc) filter (where u.remark is not null))[1] as remark,
+        max(u.created_at) as created_at, count(*) as notes from lead_updates u where u.patient_id = pu.id) lu on true
+    -- the status is the last one marked; a remark alone does not change it
+    left join lateral (select u.call_status, u.reason, u.follow_up_on, u.created_at from lead_updates u
+      where u.patient_id = pu.id and u.call_status is not null order by u.created_at desc limit 1) ls on true
     where pu.role = 'PATIENT' ${mine(x)} ${by}
       ${opts.only ? sql`and pu.id = ${opts.only}` : sql``}
       ${q ? sql`and (lower(${name}) like ${`%${q}%`} or pu.mobile like ${`%${q}%`})` : sql``}
     -- a follow-up that is due first, then a call coming up, then the newest
-    order by (lu.follow_up_on is not null and lu.follow_up_on <= ${todayIST()}::date) desc, nx.starts nulls last, pu.created_at desc
+    order by (ls.follow_up_on is not null and ls.follow_up_on <= ${todayIST()}::date) desc, nx.starts nulls last, pu.created_at desc
     limit 400`;
-  return rows.map((r) => ({ ...r, stage: stageOf(r), formDue: Boolean(r.formDue), glp1Prescribed: r.glp1Prescribed ?? null }));
+  const out = rows.map((r) => {
+    // won: a payment came in after the last status was marked (or with none marked). Nobody types it in.
+    const won = Boolean(r.lastPaidAt && (!r.statusAt || r.statusAt < r.lastPaidAt));
+    // not called and not paid, signed up in the last 7 days: to be called within 30 minutes of working time
+    const fresh = !r.notes && !r.lastPaidAt && Date.now() - new Date(r.createdAt).getTime() < 7 * 86_400_000;
+    return { ...r, stage: stageOf(r), formDue: Boolean(r.formDue), glp1Prescribed: r.glp1Prescribed ?? null,
+      status: won ? "WON" : r.callStatus ?? null, reason: won ? null : r.reason ?? null, followUpOn: won ? null : r.followUpOn,
+      callBy: fresh ? callBy(new Date(r.createdAt)).toISOString() : null, callStatus: undefined, statusAt: undefined };
+  });
+  // the leads still to be called come first, the one waiting longest on top
+  return out.sort((a, b) => Number(Boolean(b.callBy)) - Number(Boolean(a.callBy)) || String(a.callBy ?? "").localeCompare(String(b.callBy ?? "")));
 }
 
 salesRoutes.get("/sales/me", async (c) => {
@@ -143,6 +163,24 @@ salesRoutes.get("/sales/me", async (c) => {
       ${x.all ? sql`null::int` : sql`(select count(*) from salespeople o where o.active
         and (o.rank, o.id) <= (select rank, id from salespeople where id = ${x.s!.id}))::int`} as rank`;
   return ok(c, { name: x.s?.full_name ?? "Everyone's leads", rank: n.rank, patients: n.patients, plansSold: n.sold, linksWaiting: n.waiting, admin: x.all });
+});
+
+/** The sheet's daily count (1 Dec 2026 call): how many links went out and how many payments came in, day by day. */
+salesRoutes.get("/sales/numbers", async (c) => {
+  const x = await seller(c);
+  const own = x.all ? sql`true` : sql`exists (select 1 from patient_profiles pp where pp.user_id = t.pid and pp.salesperson_id = ${x.s!.id})`;
+  const day = (col: string) => sql`(${sql(col)} at time zone 'Asia/Kolkata')::date`;
+  const rows = await sql`
+    select to_char(d.day, 'YYYY-MM-DD') as day,
+      (select count(*) from (select id as pid, created_at from users where role = 'PATIENT') t where ${day("created_at")} = d.day and ${own})::int as leads,
+      (select count(*) from (select patient_id as pid, created_at from lead_updates) t where ${day("created_at")} = d.day and ${own})::int as calls,
+      (select count(*) from (select patient_id as pid, created_at from payment_links) t where ${day("created_at")} = d.day and ${own})::int as links,
+      (select count(*) from (select user_id as pid, paid_at from payment_orders where status = 'PAID') t where ${day("paid_at")} = d.day and ${own})::int as payments,
+      (select coalesce(sum(amount_paise), 0) / 100 from (select user_id as pid, paid_at, amount_paise from payment_orders where status = 'PAID') t
+        where ${day("paid_at")} = d.day and ${own})::int as rupees
+    from generate_series(${todayIST()}::date - 6, ${todayIST()}::date, interval '1 day') as g(ts), lateral (select g.ts::date as day) d
+    order by d.day desc`;
+  return ok(c, rows);
 });
 
 salesRoutes.get("/sales/plans", async (c) => {
@@ -186,7 +224,7 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
     sql`select x.diagnosis, d.full_name as doctor from prescriptions x left join doctors d on d.id = x.doctor_id
         where x.patient_id = ${p.id} and x.status = 'SIGNED' order by coalesce(x.sent_at, x.signed_at) desc limit 1`,
     links.linksFor(p.id),
-    sql`select id::text as id, author_name as by, call_status as "callStatus", remark, to_char(follow_up_on, 'YYYY-MM-DD') as "followUpOn",
+    sql`select id::text as id, author_name as by, call_status as status, reason, remark, to_char(follow_up_on, 'YYYY-MM-DD') as "followUpOn",
           ${iso("created_at")} as at from lead_updates where patient_id = ${p.id} order by created_at desc limit 40`,
     sql`select title, amount_paise / 100 as "amountRupees", ${iso("paid_at")} as "paidAt", provider_payment_id as "paymentId"
         from payment_orders where user_id = ${p.id} and status = 'PAID' order by paid_at desc limit 12`,
@@ -213,20 +251,25 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
   });
 });
 
-const CALL_STATUSES = ["SPOKE", "NO_ANSWER", "CALL_BACK", "INTERESTED", "NOT_INTERESTED"];
+const CALL_STATUSES = ["FOLLOW_UP", "NO_RESPONSE", "HOLD", "LOST"];
+const LOST_REASONS = ["NOT_INTERESTED", "MONEY", "LATER", "OTHER"];
 
 salesRoutes.post("/sales/patients/:patientId/updates", async (c) => {
   const x = await seller(c);
   const p = await customer(x, intParam(c.req.param("patientId"), "lead"));
-  const b = await body<{ callStatus?: unknown; remark?: unknown; followUpOn?: unknown }>(c);
+  const b = await body<{ callStatus?: unknown; reason?: unknown; remark?: unknown; followUpOn?: unknown }>(c);
   const callStatus = CALL_STATUSES.includes(String(b.callStatus)) ? String(b.callStatus) : null;
   const remark = String(b.remark ?? "").trim().slice(0, 2000) || null;
-  const followUpOn = typeof b.followUpOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.followUpOn) ? b.followUpOn : null;
-  if (!callStatus && !remark && !followUpOn) fail(400, "Add how the call went, a remark, or a day to call again.");
+  // a day to call again belongs to "follow up", a reason to "lost"; neither is kept with anything else
+  const followUpOn = callStatus === "FOLLOW_UP" && typeof b.followUpOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.followUpOn) ? b.followUpOn : null;
+  const reason = callStatus === "LOST" && LOST_REASONS.includes(String(b.reason)) ? String(b.reason) : null;
+  if (!callStatus && !remark) fail(400, "Choose a status or add a remark.");
+  if (callStatus === "FOLLOW_UP" && !followUpOn) fail(400, "Choose the day to call again.");
+  if (callStatus === "LOST" && !reason) fail(400, "Choose the reason.");
   if (followUpOn && followUpOn < todayIST()) fail(400, "Choose today or a later day to call again.");
   const by = x.me.fullName?.trim() || (x.all ? "Care team" : x.s!.full_name);
-  await sql`insert into lead_updates (patient_id, author_id, author_name, call_status, remark, follow_up_on)
-            values (${p.id}, ${x.me.id}, ${by}, ${callStatus}, ${remark}, ${followUpOn})`;
+  await sql`insert into lead_updates (patient_id, author_id, author_name, call_status, reason, remark, follow_up_on)
+            values (${p.id}, ${x.me.id}, ${by}, ${callStatus}, ${reason}, ${remark}, ${followUpOn})`;
   return ok(c, null, "Saved");
 });
 

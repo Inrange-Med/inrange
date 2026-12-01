@@ -20,7 +20,9 @@ import type {
   Lead,
   LeadDetail,
   LinkForm,
+  LostReason,
   PlanOnSale,
+  SalesDay,
   SaleForm,
   SalesMe,
 } from "@/types/sales";
@@ -44,6 +46,11 @@ export async function listLeads(q = "", salespersonId = ""): Promise<Lead[]> {
   );
 }
 
+/** The last 7 days, today first. */
+export async function listSalesDays(): Promise<SalesDay[]> {
+  return listFrom<SalesDay>(await apiRequest("/api/sales/numbers"), "days");
+}
+
 export async function getLead(id: string): Promise<LeadDetail> {
   return (
     await apiRequest<ApiEnvelope<LeadDetail>>(`/api/sales/patients/${id}`)
@@ -54,6 +61,7 @@ export async function addLeadUpdate(
   id: string,
   update: {
     callStatus: CallStatus | null;
+    reason: LostReason | null;
     remark: string;
     followUpOn: string | null;
   },

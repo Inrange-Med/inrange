@@ -8,7 +8,8 @@
                  another way is added by its payment ID
     Sales form   after the payment. Customer, number, plan, amount, payment ID, salesperson and doctor come
                  from the system; the salesperson picks the condition and the programme and adds remarks
-    Call notes   how a call went and when to call again
+    After a call the sheet's status (follow up with a day, no response, on hold, lost with a reason) and a
+                 remark. Won is never chosen: a payment marks it
     Details      what the team's sheet tracks, all from the system
   Never here: reports, lab values, the prescription itself or the doctor's notes. Opening the page is logged.
 */
@@ -39,12 +40,20 @@ import {
 import type {
   CallStatus,
   LeadDetail,
+  LostReason,
   LeadStage,
   PaymentLink,
   PlanOnSale,
   Sale,
 } from "@/types/sales";
-import { callWhen, CALL_WORDS, followUpDue, STAGE_WORDS } from "./leadWords";
+import {
+  callDue,
+  callWhen,
+  followUpDue,
+  REASON_WORDS,
+  STAGE_WORDS,
+  STATUS_WORDS,
+} from "./leadWords";
 import surfaceStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 import s from "@/components/ui/styles/StaffPanels.module.css";
 import p from "./LeadPage.module.css";
@@ -431,7 +440,9 @@ function SaleFormPanel({
         </div>
         <div>
           <dt>Salesperson</dt>
-          <dd>{sale.salesperson ?? data.lead.salesperson ?? "Not on record"}</dd>
+          <dd>
+            {sale.salesperson ?? data.lead.salesperson ?? "Not on record"}
+          </dd>
         </div>
         <div>
           <dt>Doctor</dt>
@@ -474,7 +485,8 @@ function CallsPanel({
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const [status, setStatus] = useState<CallStatus | null>(null);
+  const [status, setStatus] = useState<CallStatus | "">("");
+  const [reason, setReason] = useState<LostReason | "">("");
   const [remark, setRemark] = useState("");
   const [followUpOn, setFollowUpOn] = useState("");
   const [busy, setBusy] = useState(false);
@@ -484,12 +496,14 @@ function CallsPanel({
     setBusy(true);
     try {
       await addLeadUpdate(data.lead.id, {
-        callStatus: status,
+        callStatus: status || null,
+        reason: status === "LOST" ? reason || null : null,
         remark: remark.trim(),
-        followUpOn: followUpOn || null,
+        followUpOn: status === "FOLLOW_UP" ? followUpOn || null : null,
       });
       toast("Saved");
-      setStatus(null);
+      setStatus("");
+      setReason("");
       setRemark("");
       setFollowUpOn("");
       onSaved();
@@ -503,51 +517,75 @@ function CallsPanel({
   return (
     <section className={surfaceStyles.panel} aria-labelledby="calls-h">
       <h2 id="calls-h" className={surfaceStyles.h2}>
-        Call notes
+        After a call
       </h2>
       <div className={p.form}>
-        <span
-          className={s.chips}
-          role="radiogroup"
-          aria-label="How the call went"
-        >
-          {(Object.keys(CALL_WORDS) as CallStatus[]).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={status === value}
-              data-on={status === value || undefined}
-              className={s.chip}
-              onClick={() => setStatus(status === value ? null : value)}
+        <label className={p.field}>
+          Status
+          <select
+            className={s.input}
+            value={status}
+            onChange={(e) => setStatus(e.target.value as CallStatus | "")}
+          >
+            <option value="">Choose a status</option>
+            {(["FOLLOW_UP", "NO_RESPONSE", "HOLD", "LOST"] as const).map(
+              (value) => (
+                <option key={value} value={value}>
+                  {STATUS_WORDS[value]}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+        {status === "LOST" && (
+          <label className={p.field}>
+            Reason
+            <select
+              className={s.input}
+              value={reason}
+              onChange={(e) => setReason(e.target.value as LostReason | "")}
             >
-              {CALL_WORDS[value]}
-            </button>
-          ))}
-        </span>
-        <input
-          className={s.input}
-          value={remark}
-          maxLength={2000}
-          placeholder="Remark"
-          aria-label="Remark"
-          onChange={(e) => setRemark(e.target.value)}
-        />
-        <DatePicker
-          label="Call again on"
-          value={followUpOn}
-          min={toApiDate(new Date())}
-          placeholder="Call again on"
-          onChange={setFollowUpOn}
-        />
+              <option value="">Choose a reason</option>
+              {(Object.keys(REASON_WORDS) as LostReason[]).map((value) => (
+                <option key={value} value={value}>
+                  {REASON_WORDS[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {status === "FOLLOW_UP" && (
+          <DatePicker
+            label="Call again on"
+            value={followUpOn}
+            min={toApiDate(new Date())}
+            placeholder="Call again on"
+            onChange={setFollowUpOn}
+          />
+        )}
+        <label className={p.field}>
+          Remark
+          <input
+            className={s.input}
+            value={remark}
+            maxLength={2000}
+            placeholder="What they said"
+            onChange={(e) => setRemark(e.target.value)}
+          />
+        </label>
         <div className={p.actions}>
           <button
             type="button"
-            className={p.btnQuiet}
-            disabled={busy || (!status && !remark.trim() && !followUpOn)}
+            className={p.btn}
+            disabled={
+              busy ||
+              (!status && !remark.trim()) ||
+              (status === "LOST" && !reason) ||
+              (status === "FOLLOW_UP" && !followUpOn)
+            }
             onClick={save}
           >
-            {busy ? "Saving" : "Save note"}
+            {busy ? "Saving" : "Save"}
           </button>
         </div>
       </div>
@@ -559,7 +597,8 @@ function CallsPanel({
               <span>
                 <strong className={s.pre}>
                   {[
-                    u.callStatus && CALL_WORDS[u.callStatus],
+                    u.status && STATUS_WORDS[u.status],
+                    u.reason && REASON_WORDS[u.reason],
                     u.remark,
                     u.followUpOn && `Call again ${shortDate(u.followUpOn)}`,
                   ]
@@ -580,6 +619,19 @@ function CallsPanel({
 function nextWords(data: LeadDetail): { words: string; small?: string } {
   const { lead } = data;
   if (lead.formDue) return { words: "Fill in the sales form." };
+  const due = callDue(lead);
+  if (due)
+    return {
+      words: due.late ? "Late. Call them now." : "New lead. Call them now.",
+      small:
+        "A new lead is called within 30 minutes. Then set the status below.",
+    };
+  if (lead.status === "LOST")
+    return {
+      words: "Marked lost.",
+      small: lead.reason ? REASON_WORDS[lead.reason] : undefined,
+    };
+  if (lead.status === "HOLD") return { words: "On hold." };
   if (followUpDue(lead)) return { words: "Call them today." };
   if (lead.stage === "ON_PLAN")
     return { words: "Done. They are on a plan.", small: lead.planName! };
@@ -763,6 +815,34 @@ export default function LeadPage({
                 </div>
               )}
               <div>
+                <dt>Status</dt>
+                <dd>
+                  {lead.status ? STATUS_WORDS[lead.status] : "Not called"}
+                  {lead.reason
+                    ? `, ${REASON_WORDS[lead.reason].toLowerCase()}`
+                    : ""}
+                  {lead.status === "FOLLOW_UP" && lead.followUpOn
+                    ? `, call ${shortDate(lead.followUpOn)}`
+                    : ""}
+                </dd>
+              </div>
+              <div>
+                <dt>Payment link</dt>
+                <dd className="num">
+                  {lead.lastLinkAt
+                    ? `Sent ${shortDate(lead.lastLinkAt)}`
+                    : "No"}
+                </dd>
+              </div>
+              {(lead.age || lead.gender) && (
+                <div>
+                  <dt>Age, gender</dt>
+                  <dd className="num">
+                    {[lead.age, lead.gender].filter(Boolean).join(", ")}
+                  </dd>
+                </div>
+              )}
+              <div>
                 <dt>Doctor</dt>
                 <dd>{lead.doctors ?? "None yet"}</dd>
               </div>
@@ -842,7 +922,9 @@ export default function LeadPage({
                         {formatRupees(pay.amountRupees)}, {pay.title}
                       </strong>
                       {pay.paymentId && (
-                        <span className={`${s.reply} num`}>{pay.paymentId}</span>
+                        <span className={`${s.reply} num`}>
+                          {pay.paymentId}
+                        </span>
                       )}
                     </span>
                   </li>

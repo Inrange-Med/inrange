@@ -396,6 +396,12 @@ a.pcell {
 }
 
 /* a state, not an alarm (Not approved, Inactive, Earlier): the portal's draft tone */
+.pill[data-tone="late"] {
+  background: var(--paper);
+  color: var(--alert);
+  box-shadow: inset 0 0 0 1px var(--alert);
+}
+
 .pill[data-tone="pending"] {
   background: var(--bg-2);
   color: var(--ink-2);
