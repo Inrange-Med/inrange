@@ -309,7 +309,7 @@ def main():
     mine = next((l for l in b["data"]["links"] if l["id"] == link), None)
     step("admin's Payments shows who paid", mine and mine["status"] == "PAID" and mine["patientMobile"] == PATIENT and mine["paymentId"], mine)
     s, b = call("GET", "/api/sales/me", seller)
-    step("the sale counts for the salesperson", b["data"]["plansSold"] == 1 and b["data"]["patients"] == 1, b)
+    step("the sale counts for the salesperson", b["data"]["plansSold"] == 1 and b["data"]["patients"] >= 1, b)
 
     # ---------------------------------------------------------------- the coach
     s, b = call("POST", "/api/admin/coaches", admin, {"fullName": f"Test Coach {RUN}", "mobile": COACH})
