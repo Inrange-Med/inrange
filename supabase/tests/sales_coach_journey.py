@@ -235,6 +235,10 @@ def main():
     step("without consent nothing is kept (and nothing is said)", s == 200, b)
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"newLeads": False})
     step("and new leads are switched off again", s == 200, b)
+    # the leads this run made go back to nobody, so no salesperson's list fills with test rows
+    newcomer_id = call("GET", f"/api/sales/patients?q={newcomer}", admin)[1]["data"][0]["id"]
+    for lead_id in (oid, newcomer_id, typed_id):
+        call("PATCH", f"/api/admin/medicine/patients/{lead_id}/salesperson", admin, {"salespersonId": None})
     s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller2, {"remark": "x"})
     step("another salesperson cannot write on the lead", s == 404, b)
     s, b = call("PUT", f"/api/sales/patients/{pid}/sale-form", seller, {"condition": "Obesity"})
