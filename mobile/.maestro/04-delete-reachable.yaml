@@ -1,0 +1,13 @@
+appId: com.inrangemed.app
+name: Delete account is two taps from Profile and needs DELETE typed
+---
+- runFlow: _sign-in.yaml
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Delete account"
+- tapOn: "Delete account"
+- assertVisible: "Type DELETE to confirm"
+- tapOn: "Type DELETE to confirm"
+- inputText: "delete please"
+- assertVisible: "Delete account"
+- back

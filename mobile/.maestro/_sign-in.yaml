@@ -1,0 +1,14 @@
+appId: com.inrangemed.app
+---
+- launchApp:
+    clearState: true
+- tapOn: "Mobile number, ten digits"
+- inputText: ${MOBILE}
+- tapOn: "Send code"
+- extendedWaitUntil:
+    visible: "Enter the code"
+    timeout: 20000
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000

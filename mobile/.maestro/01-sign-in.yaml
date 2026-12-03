@@ -1,0 +1,7 @@
+appId: com.inrangemed.app
+name: Sign in reaches Home
+---
+- runFlow: _sign-in.yaml
+- assertVisible: "Records"
+- assertVisible: "Profile"
+- assertNotVisible: "Something went wrong"

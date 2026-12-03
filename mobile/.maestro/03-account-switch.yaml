@@ -1,0 +1,31 @@
+appId: com.inrangemed.app
+name: A second patient never sees the first patient's data
+---
+- runFlow: _sign-in.yaml
+- tapOn: "Profile"
+- copyTextFrom:
+    id: "screen-title"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- tapOn:
+    text: "Sign out"
+    index: 1
+- extendedWaitUntil:
+    visible: "Send code"
+    timeout: 10000
+- tapOn: "Mobile number, ten digits"
+- inputText: ${MOBILE_B}
+- tapOn: "Send code"
+- extendedWaitUntil:
+    visible: "Enter the code"
+    timeout: 20000
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000
+- assertNotVisible: ${maestro.copiedText}
+- tapOn: "Records"
+- assertNotVisible: ${maestro.copiedText}
+- tapOn: "Profile"
+- assertNotVisible: ${maestro.copiedText}

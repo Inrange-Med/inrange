@@ -1,0 +1,36 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/lib/auth/firebasePhone": [
+        "./src/shims/firebasePhone"
+      ],
+      "@/lib/http/apiClient": [
+        "./src/shims/apiClient"
+      ],
+      "@/lib/session/authSession": [
+        "./src/shims/authSession"
+      ],
+      "@/config/env": [
+        "./src/shims/env"
+      ],
+      "@/services/chatService": [
+        "./src/shims/chatService"
+      ],
+      "@m/*": [
+        "./src/*"
+      ],
+      "@/*": [
+        "../src/*"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ]
+}

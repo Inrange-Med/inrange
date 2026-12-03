@@ -1,0 +1,1 @@
+GoogleService-Info.plist and google-services.json from inrange's Firebase project. Locally they go here (gitignored). On EAS, upload them as file environment variables named GOOGLE_SERVICE_INFO_PLIST and GOOGLE_SERVICES_JSON (eas env:create --type file); app.config.ts reads those paths.

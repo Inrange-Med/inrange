@@ -1,0 +1,13 @@
+appId: com.inrangemed.app
+name: Records open without errors
+---
+- runFlow: _sign-in.yaml
+- tapOn: "Records"
+- tapOn: "Prescriptions"
+- assertNotVisible: "did not load"
+- back
+- tapOn: "Lab reports"
+- assertNotVisible: "did not load"
+- back
+- tapOn: "Payments"
+- assertNotVisible: "did not load"
