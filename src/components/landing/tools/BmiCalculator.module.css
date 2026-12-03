@@ -29,7 +29,7 @@
   background: none;
   border-radius: 999px;
   font-size: 0.9375rem;
-  font-weight: 540;
+  font-weight: 650;
   color: var(--ink-3);
   cursor: pointer;
   transition: color 240ms ease;
@@ -79,14 +79,14 @@
 .fieldHead output {
   font-family: var(--font-display);
   font-size: 1.5rem;
-  font-weight: 540;
+  font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1;
 }
 .fieldHead output span {
   font-family: var(--font-text);
   font-size: 0.8125rem;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-3);
   margin-left: 4px;
   letter-spacing: 0;
@@ -228,7 +228,7 @@
 .bmi {
   font-family: var(--font-display);
   font-size: clamp(3.4rem, 2.6rem + 3vw, 4.6rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 0.9;
   letter-spacing: -0.03em;
   /* proportional figures keep the decimal point tight in Jost */
@@ -240,7 +240,7 @@
 .whtrVal {
   font-family: var(--font-display);
   font-size: 1.75rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1;
   transition: color 300ms ease;
@@ -264,7 +264,7 @@
   color: var(--ink-3);
 }
 .rowName strong {
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .track {
@@ -345,7 +345,7 @@
   font-size: 1.125rem;
   line-height: 1.4;
   letter-spacing: -0.012em;
-  font-weight: 480;
+  font-weight: 500;
   color: var(--ink);
   text-wrap: pretty;
   min-height: 4.2em;
@@ -452,7 +452,7 @@
 .bandName {
   font-family: var(--font-display);
   font-size: 1.75rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1;
   color: var(--ink);
@@ -467,7 +467,7 @@
   width: fit-content;
   min-height: 44px;
   font-size: 0.9375rem;
-  font-weight: 540;
+  font-weight: 650;
   color: var(--slate-800);
   text-decoration: underline;
   text-decoration-color: var(--hair-2);

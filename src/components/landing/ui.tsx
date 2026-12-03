@@ -1,6 +1,5 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
-import { LOGO_BODY_PATH, LOGO_DOT_PATH, LOGO_H, LOGO_PLUS_PATH, LOGO_VIEWBOX, LOGO_W } from "@/components/ui/wordmarkPaths";
 
 /** The clinical assessment, built by the product team. Set NEXT_PUBLIC_ASSESSMENT_URL once it is live. */
 export const ASSESSMENT_URL = process.env.NEXT_PUBLIC_ASSESSMENT_URL || "/assessment";
@@ -71,29 +70,8 @@ export function Dot({ size = 18 }: { size?: number }) {
   );
 }
 
-/**
- * The inrange wordmark, outlined from Jost Medium to the brand guidelines (v1.1). Ink or paper only:
- * never recoloured, never retyped as live text. Keep it at least 120px wide (height 34); below that
- * the guidelines ask for the dot icon instead.
- * With `sting`, the guidelines' animated logo plays once: the letters fade in, the dot rises, the plus pops in.
- */
-export function Wordmark({ className, height = 34, sting = false }: { className?: string; height?: number; sting?: boolean }) {
-  return (
-    <svg
-      className={className}
-      height={height}
-      width={(height * LOGO_W) / LOGO_H}
-      viewBox={LOGO_VIEWBOX}
-      role="img"
-      aria-label="inrange"
-      style={{ display: "block", overflow: "visible" }}
-    >
-      <path d={LOGO_BODY_PATH} fill="currentColor" className={sting ? "sting-word" : undefined} />
-      <path d={LOGO_DOT_PATH} fill="currentColor" className={sting ? "sting" : undefined} />
-      <path d={LOGO_PLUS_PATH} fill="currentColor" className={sting ? "sting-plus" : undefined} />
-    </svg>
-  );
-}
+/** The wordmark: one component for the site and the app (brand kit v2). */
+export { default as Wordmark } from "@/components/ui/Wordmark";
 
 /** Section tag: a short, plain name for what the section covers, on a tinted plate. */
 export function Tag({ children, dark = false, delay = 0 }: { children: ReactNode; dark?: boolean; delay?: number }) {

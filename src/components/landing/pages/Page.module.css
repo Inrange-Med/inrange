@@ -46,7 +46,7 @@
 .answer {
   font-family: var(--font-display);
   font-size: clamp(1.15rem, 1.05rem + 0.4vw, 1.35rem);
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.45;
   letter-spacing: -0.008em;
   color: var(--ink-2);
@@ -55,7 +55,7 @@
 }
 .answer strong {
   color: var(--ink);
-  font-weight: 560;
+  font-weight: 600;
 }
 .byline {
   font-size: 0.875rem;
@@ -80,7 +80,7 @@
   gap: 8px;
   min-height: 44px;
   color: var(--ink);
-  font-weight: 560;
+  font-weight: 600;
   font-size: 0.9375rem;
   text-decoration: underline;
   text-decoration-color: var(--hair-2);
@@ -203,13 +203,13 @@
 .stageName {
   font-family: var(--font-display);
   font-size: 1.1875rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.01em;
 }
 .stagePrice {
   font-family: var(--font-display);
   font-size: clamp(1.5rem, 1.3rem + 0.8vw, 2rem);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.018em;
   line-height: 1.1;
   font-variant-numeric: tabular-nums lining-nums;
@@ -219,7 +219,7 @@
   white-space: nowrap;
   font-family: var(--font-text);
   font-size: 0.875rem;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
 }
@@ -292,13 +292,13 @@
 .table thead th {
   padding-top: 0;
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
   border-bottom-color: var(--hair-2);
 }
 .table tbody th {
   font-family: var(--font-display);
-  font-weight: 520;
+  font-weight: 650;
   white-space: nowrap;
 }
 .table .n {
@@ -341,7 +341,7 @@
 .ledgerName {
   font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.008em;
   line-height: 1.25;
 }
@@ -354,7 +354,7 @@
 }
 .ledgerVal {
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-2);
 }
 .ledgerVal[data-kind="Included"] {
@@ -394,7 +394,7 @@
   margin-top: 2px;
   font-size: 0.8125rem;
   color: var(--signal-ink);
-  font-weight: 560;
+  font-weight: 600;
 }
 .subhead {
   margin: 48px 0 16px;
@@ -420,7 +420,7 @@
 .asideK {
   margin-bottom: 22px;
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
 }
 .stagesStack .stage {
@@ -552,7 +552,7 @@
 }
 .cmp tbody th {
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
 }
 .cmp thead th {
@@ -563,7 +563,7 @@
   display: block;
   font-family: var(--font-display);
   font-size: clamp(1.125rem, 0.95rem + 0.7vw, 1.5rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1;
   letter-spacing: -0.03em;
   color: var(--ink);
@@ -572,7 +572,7 @@
   display: block;
   margin-top: 6px;
   font-size: 0.8125rem;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-3);
 }
 .cmp td {
@@ -583,7 +583,7 @@
 .cmp .cmpPrice td {
   font-family: var(--font-display);
   font-size: clamp(1.125rem, 0.85rem + 1.2vw, 1.875rem);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.016em;
   color: var(--ink);
 }
@@ -598,7 +598,7 @@
   background: var(--signal-wash);
   color: var(--signal-ink);
   font-size: 0.75rem;
-  font-weight: 560;
+  font-weight: 600;
   white-space: nowrap;
 }
 @media (max-width: 479px) {
@@ -717,10 +717,18 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  background: var(--slate-800);
-  background-image: var(--sheen), var(--carbon);
-  color: var(--on-dark);
-  --head-soft: var(--head-soft-dark);
+  /* kit v2: every page starts on sage. The head keeps its layout; its dark tokens resolve to light ones here */
+  background: var(--bg);
+  background-image: none;
+  color: var(--ink);
+  --on-dark: var(--ink);
+  --on-dark-2: var(--ink-2);
+  --on-dark-3: var(--ink-3);
+  --hair-dark: var(--hair-2);
+  --head-soft-dark: var(--head-soft);
+  --slate-800: var(--bg);
+  --slate-900: var(--bg-2);
+  --sheen: none;
 }
 .bandField {
   position: absolute;
@@ -763,7 +771,7 @@
 }
 .specK {
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--on-dark-3);
 }
 .spec dl {
@@ -805,7 +813,7 @@
   color: var(--on-dark);
   font-family: var(--font-display);
   font-size: 1.0625rem;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   transition: color 200ms var(--ease-out);
 }
@@ -817,14 +825,14 @@
 .specName small {
   font-family: var(--font-text);
   font-size: 0.8125rem;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--on-dark-3);
 }
 .specState {
   flex: none;
   font-family: var(--font-text);
   font-size: 0.8125rem;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--on-dark-3);
 }
 .specState[data-live] {

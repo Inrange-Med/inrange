@@ -52,7 +52,7 @@ function IPhone({ children }: { children: React.ReactNode }) {
 
 export default function Companion() {
   return (
-    <section className={s.companion} aria-labelledby="companion-title">
+    <section className={`${s.companion} inkcard`} aria-labelledby="companion-title">
       <ContourField className={s.field} density={8} lineAlpha={0.08} signalAlpha={0.3} seed={3} interactive={false} />
       {/* one grid: the words on the left (heading on two lines, client 18 Oct 2026), the phone on the
           right from the tag down, so the section ends where the list and the phone end together */}

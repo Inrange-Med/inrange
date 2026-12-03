@@ -86,7 +86,7 @@
   min-width: 0;
 }
 .lineText strong {
-  font-weight: 560;
+  font-weight: 600;
   font-size: 1rem;
 }
 .lineText small,
@@ -106,7 +106,7 @@
   color: var(--ink-3);
 }
 .linePrice strong {
-  font-weight: 560;
+  font-weight: 600;
 }
 .lineQty {
   grid-area: qty;
@@ -142,7 +142,7 @@
 }
 .address strong {
   color: var(--ink);
-  font-weight: 560;
+  font-weight: 600;
 }
 .change {
   flex: none;
@@ -152,7 +152,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -193,7 +193,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-weight: 560;
+  font-weight: 600;
 }
 
 /* ---- the bill and Pay */
@@ -220,7 +220,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--slate-800);
   white-space: nowrap;
   cursor: pointer;
@@ -242,7 +242,7 @@
 }
 .heldTitle {
   font-size: 1.25rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 .heldActions {
@@ -266,7 +266,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--hair-2);

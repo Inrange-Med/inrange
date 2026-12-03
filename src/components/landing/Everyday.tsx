@@ -122,7 +122,7 @@ export default function Everyday() {
     return () => window.clearTimeout(t);
   }, [at]);
   return (
-    <section className={s.everyday} aria-labelledby="everyday-title">
+    <section className={`${s.everyday} inkcard`} aria-labelledby="everyday-title">
       <div className={`wrap ${s.grid}`}>
         <div className={s.head}>
           <Tag dark>Life at home</Tag>

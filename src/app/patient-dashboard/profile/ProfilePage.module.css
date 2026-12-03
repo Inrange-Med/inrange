@@ -54,7 +54,7 @@
 }
 .toggleRow strong {
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
 }
 .toggleRow > span:first-child > span {
   font-size: 0.8125rem;
@@ -71,7 +71,7 @@
   gap: 10px;
   min-height: 44px;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -159,7 +159,7 @@
   color: var(--on-dark);
   font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.02em;
 }
 .name {
@@ -222,7 +222,7 @@
 }
 .rowText strong {
   font-size: 1.0625rem;
-  font-weight: 560;
+  font-weight: 600;
   line-height: 1.3;
 }
 .rowText > span {
@@ -297,7 +297,7 @@
 }
 .outAsk p {
   font-size: 1rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .outBtns {
@@ -355,7 +355,7 @@
 .dl dd {
   display: grid;
   gap: 4px;
-  font-weight: 560;
+  font-weight: 600;
   text-align: right;
 }
 /* the list's own last row needs no space under it; the group gap that follows is the space */
@@ -401,7 +401,7 @@
 .planNone strong {
   font-family: var(--font-display);
   font-size: 1.25rem;
-  font-weight: 520;
+  font-weight: 650;
 }
 .planNone > p:first-of-type {
   font-size: 1rem;

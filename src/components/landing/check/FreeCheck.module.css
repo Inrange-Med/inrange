@@ -17,9 +17,17 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  background: var(--slate-800);
-  background-image: var(--sheen), var(--carbon);
-  color: var(--on-dark);
+  /* kit v2: the page starts on sage; the band's dark tokens resolve to light ones here */
+  background: var(--bg);
+  background-image: none;
+  color: var(--ink);
+  --on-dark: var(--ink);
+  --on-dark-2: var(--ink-2);
+  --on-dark-3: var(--ink-3);
+  --hair-dark: var(--hair-2);
+  --head-soft-dark: var(--head-soft);
+  --slate-800: var(--bg);
+  --sheen: none;
   padding-bottom: 40px;
 }
 .field {
@@ -125,7 +133,7 @@ span.back {
 }
 .q {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
   font-size: clamp(1.85rem, 1.45rem + 1.8vw, 2.75rem);
   line-height: 1.08;
   letter-spacing: -0.02em;
@@ -175,15 +183,15 @@ span.back {
   background: rgb(244 245 242 / 0.14);
   box-shadow: 0 0 0 1px var(--slate-800);
 }
-/* the scale's bands in the data colours, the visitor's band at full strength */
+/* the scale's bands in the kit's report colours (high or low, in range), the visitor's at full strength */
 .track > span:nth-child(1) {
-  --c: var(--data-low-d);
+  --c: var(--status-high-d);
 }
 .track > span:nth-child(2) {
-  --c: var(--data-ok-d);
+  --c: var(--status-ok-d);
 }
 .track > span:nth-child(3) {
-  --c: var(--data-high-d);
+  --c: var(--status-high-d);
 }
 .track > span {
   background: color-mix(in srgb, var(--c) 30%, transparent);
@@ -400,7 +408,7 @@ span.back {
   appearance: none;
   font-family: var(--font-display);
   font-size: 2.5rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -447,7 +455,7 @@ span.back {
 }
 .groupK {
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 /* one of three, as a segmented row of pills (a tap chooses; Continue moves on) */
@@ -508,7 +516,7 @@ span.back {
   gap: 6px;
   min-width: 0;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .entry small {
@@ -589,7 +597,7 @@ span.back {
   cursor: pointer;
 }
 .tick strong {
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .tick a {
@@ -614,7 +622,7 @@ span.back {
   color: var(--ink-2);
 }
 .codeLede strong {
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -628,7 +636,7 @@ span.back {
   background: none;
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -653,7 +661,7 @@ span.back {
   outline: none;
   font-family: var(--font-display);
   font-size: 2rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.4em;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -692,8 +700,6 @@ span.back {
   padding-top: 4px;
 }
 .again :global(.btn--signal) {
-  --btn-bg: var(--slate-900);
-  --btn-fg: var(--on-dark);
   box-shadow: none;
 }
 
@@ -705,7 +711,7 @@ span.back {
 .meaning {
   font-family: var(--font-display);
   font-size: clamp(1.15rem, 1.05rem + 0.45vw, 1.35rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.01em;
   text-wrap: pretty;
@@ -728,7 +734,7 @@ span.back {
 .blockK {
   font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 520;
+  font-weight: 650;
   line-height: 1.3;
   letter-spacing: -0.008em;
   color: var(--ink);
@@ -753,7 +759,7 @@ span.back {
   flex: none;
   font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 520;
+  font-weight: 650;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -822,7 +828,7 @@ span.back {
 .stepK {
   font-family: var(--font-display);
   font-size: 1.0625rem;
-  font-weight: 520;
+  font-weight: 650;
   line-height: 1.35;
   color: var(--ink);
 }
@@ -835,7 +841,7 @@ span.back {
   background: var(--slate-900);
   color: var(--signal);
   font-size: 0.75rem;
-  font-weight: 560;
+  font-weight: 600;
   line-height: 1.5;
 }
 /* the doctors: faces in a grid, name and qualifications under each, top-aligned so names line up */
@@ -864,7 +870,7 @@ span.back {
 }
 .faceName {
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   line-height: 1.3;
   color: var(--ink);
 }
@@ -881,7 +887,7 @@ span.back {
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   text-underline-offset: 4px;
 }
@@ -901,8 +907,10 @@ span.back {
   justify-content: space-between;
   width: 100%;
 }
+/* not ready yet: a quiet sage pill; it turns green once the answers are in */
 .go[aria-disabled="true"] {
-  --btn-bg: var(--slate-600);
+  --btn-bg: var(--bg);
+  --btn-fg: var(--ink-3);
 }
 @media (min-width: 768px) {
   .go {
@@ -938,7 +946,7 @@ span.back {
 .closeK {
   font-family: var(--font-display);
   font-size: clamp(1.4rem, 1.2rem + 0.9vw, 1.85rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.015em;
 }
@@ -1059,7 +1067,7 @@ span.back {
   border-top: 1px solid var(--hair);
 }
 .bands li {
-  --c: var(--data-low);
+  --c: var(--status-high);
   display: grid;
   grid-template-columns: 10px 1fr auto;
   align-items: baseline;
@@ -1068,11 +1076,9 @@ span.back {
   border-bottom: 1px solid var(--hair);
 }
 .bands li[data-band="healthy"] {
-  --c: var(--data-ok);
+  --c: var(--status-ok);
 }
-.bands li[data-band="obesity"] {
-  --c: var(--data-high);
-}
+/* kit status colours: in range green, high or low red; the band names say which */
 .bands li[aria-current="true"] {
   margin: 0 -12px;
   padding-left: 12px;
@@ -1091,7 +1097,7 @@ span.back {
 }
 .bandRange {
   font-size: 0.9375rem;
-  font-weight: 520;
+  font-weight: 650;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -1106,7 +1112,7 @@ span.back {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .you {
@@ -1114,7 +1120,7 @@ span.back {
   border-radius: 999px;
   background: var(--ink);
   font-size: 0.75rem;
-  font-weight: 560;
+  font-weight: 600;
   line-height: 1.6;
   color: var(--paper);
 }

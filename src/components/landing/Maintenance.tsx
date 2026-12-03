@@ -21,7 +21,7 @@ const reviews = [active[3], active[7], fortnight[2], monthly[1]];
 
 export default function Maintenance() {
   return (
-    <section className={s.maint} aria-labelledby="maint-title">
+    <section className={`${s.maint} inkcard`} aria-labelledby="maint-title">
       <figure className={s.photo} suppressHydrationWarning data-reveal="wipe">
         <Image
           src="/img/lodhi-morning-p1.jpg"

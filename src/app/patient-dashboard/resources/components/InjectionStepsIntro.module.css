@@ -27,7 +27,7 @@ ol.outline li {
   min-height: 48px;
   border-top: 1px solid var(--hair);
   font-size: 1rem;
-  font-weight: 520;
+  font-weight: 650;
   counter-increment: st;
 }
 .stepTitles li:first-child {

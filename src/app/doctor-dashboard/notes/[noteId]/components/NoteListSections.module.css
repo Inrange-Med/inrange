@@ -38,7 +38,7 @@
 
 .act[data-act="CONTINUE"] {
   padding-inline: 0;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-3);
 }
 
@@ -316,7 +316,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;

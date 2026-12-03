@@ -77,7 +77,7 @@
   margin: 3px 0 0;
   font-family: var(--font-display);
   font-size: 1.0625rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.008em;
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -124,7 +124,7 @@
 .prose > p:first-child {
   font-family: var(--font-display);
   font-size: clamp(1.375rem, 1rem + 1.2vw, 1.875rem);
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.35;
   letter-spacing: -0.012em;
   color: var(--ink-2);
@@ -158,7 +158,7 @@
   margin-bottom: 14px;
   font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.008em;
 }
 .ticks,
@@ -346,7 +346,7 @@
 .lifeName {
   font-family: var(--font-display);
   font-size: 1.25rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.01em;
 }
 .lifeList p {
@@ -407,7 +407,7 @@
 .otherName {
   font-family: var(--font-display);
   font-size: 1rem;
-  font-weight: 520;
+  font-weight: 650;
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -447,7 +447,7 @@
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 1.0625rem;
-  font-weight: 520;
+  font-weight: 650;
   text-decoration: underline;
   text-decoration-color: var(--hair-2);
   text-underline-offset: 4px;
@@ -455,7 +455,7 @@
 .choose tbody th {
   font-family: var(--font-text);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
   width: 9rem;
 }
@@ -474,7 +474,7 @@
 }
 .open {
   color: var(--signal-ink);
-  font-weight: 560;
+  font-weight: 600;
 }
 .chooseList {
   display: grid;
@@ -496,7 +496,7 @@
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 1.25rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.01em;
   text-decoration: none;
 }
@@ -547,9 +547,18 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  background: var(--slate-800);
-  background-image: var(--sheen), var(--carbon);
-  color: var(--on-dark);
+  /* kit v2: every page starts on sage. The head keeps its layout; its dark tokens resolve to light ones here */
+  background: var(--bg);
+  background-image: none;
+  color: var(--ink);
+  --on-dark: var(--ink);
+  --on-dark-2: var(--ink-2);
+  --on-dark-3: var(--ink-3);
+  --hair-dark: var(--hair-2);
+  --head-soft-dark: var(--head-soft);
+  --slate-800: var(--bg);
+  --slate-900: var(--bg-2);
+  --sheen: none;
 }
 .field {
   position: absolute;

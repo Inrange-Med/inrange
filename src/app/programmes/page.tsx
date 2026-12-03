@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import Motion from "@/components/landing/Motion";
-import ContourField from "@/components/landing/ContourField";
 import Nav from "@/components/landing/Nav";
 import Footer from "@/components/landing/Footer";
 import Programmes from "@/components/landing/Programmes";
@@ -108,15 +107,7 @@ export default function ProgrammesPage() {
       <Motion />
       <Nav home={false} />
       <main id="main" className={p.page}>
-        <div className={p.darkBand} data-dark>
-          <ContourField
-            className={p.bandField}
-            density={10}
-            lineAlpha={0.12}
-            signalAlpha={0.35}
-            seed={11}
-            interactive={false}
-          />
+        <div className={p.darkBand}>
           <header className={`wrap ${p.head} ${p.headDark} ${p.headPair}`}>
             <nav className={p.crumbs} aria-label="Breadcrumb">
               <Link href="/">inrange</Link>

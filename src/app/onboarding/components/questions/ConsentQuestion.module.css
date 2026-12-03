@@ -13,7 +13,7 @@
   padding: 12.5px 2px;
   margin: -12.5px -2px;
   color: var(--ink);
-  font-weight: 560;
+  font-weight: 600;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--slate-800) 45%, transparent);
   text-decoration-thickness: 1.5px;
@@ -43,7 +43,7 @@
   padding: 0 4px;
   list-style: none;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--slate-800);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -86,7 +86,7 @@
   background: none;
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   text-align: left;
   color: var(--ink);
   cursor: pointer;
@@ -116,7 +116,7 @@
   color: var(--ink-2);
 }
 .docLead {
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 @media (max-height: 520px) {

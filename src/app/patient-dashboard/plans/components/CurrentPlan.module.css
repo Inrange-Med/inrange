@@ -22,7 +22,7 @@
 .dl dd {
   display: grid;
   gap: 4px;
-  font-weight: 560;
+  font-weight: 600;
   text-align: right;
 }
 /* the list's own last row needs no space under it; the card's inset is the space */

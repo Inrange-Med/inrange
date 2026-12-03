@@ -56,7 +56,7 @@ export default function Footer({
 }) {
   const base = home ? "" : "/";
   return (
-    <footer id="foot" className={s.foot}>
+    <footer id="foot" className={`${s.foot} inkcard`}>
       {field && <ContourField className={s.field} density={10} lineAlpha={0.1} signalAlpha={0.45} seed={17} />}
       <div className={`wrap ${s.cta}`}>
         <Mask className={`display ${s.title}`} lines={close?.title ?? ["Start with", "two minutes."]} soft={1} />

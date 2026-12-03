@@ -55,7 +55,7 @@
   align-items: center;
   gap: 8px;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
 }
 .checkRows > p:first-child svg {
   color: var(--signal-ink);
@@ -83,7 +83,7 @@
 }
 .micLabel {
   font-size: 0.8125rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-2);
 }
 

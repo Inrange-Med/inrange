@@ -83,7 +83,7 @@
 }
 
 .screenList > div[data-warn="true"] dd {
-  font-weight: 560;
+  font-weight: 600;
   color: var(--alert);
 }
 

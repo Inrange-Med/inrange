@@ -3,7 +3,7 @@
 .label {
   padding-left: 22px;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--on-dark-2);
 }
 /* on the dark plate the pill is paper; focus is a mint ring, the plate's signal colour */
@@ -32,7 +32,7 @@
   align-self: stretch;
   padding: 0 14px 0 22px;
   font-size: 1.0625rem;
-  font-weight: 560;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 /* a hairline divider, inset from the pill's edges */

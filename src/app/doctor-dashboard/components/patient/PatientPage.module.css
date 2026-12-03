@@ -29,7 +29,7 @@
 .h2 {
   font-family: var(--font-display);
   font-size: 1.25rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.01em;
 }
 
@@ -60,7 +60,7 @@
 
 .opens {
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-2);
 }
 
@@ -73,7 +73,7 @@
   background: none;
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--slate-800);
   cursor: pointer;
   text-decoration: underline;
@@ -117,7 +117,7 @@
 }
 
 .reportName strong {
-  font-weight: 560;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -130,7 +130,7 @@
 /* ---------- the prescription ---------- */
 .saveLine {
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
 }
 
@@ -170,12 +170,12 @@
   align-items: baseline;
   gap: 4px 10px;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .fieldHint {
   font-size: 0.8125rem;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-3);
 }
 
@@ -266,7 +266,7 @@
 
 .lineName .unlisted {
   color: var(--ink-2);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .remove {
@@ -280,7 +280,7 @@
   background: none;
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-2);
   cursor: pointer;
 }
@@ -362,7 +362,7 @@
   box-shadow: inset 0 0 0 1px var(--hair-2);
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
   cursor: pointer;
@@ -402,7 +402,7 @@
   box-shadow: inset 0 0 0 1px var(--hair-2);
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink);
   cursor: pointer;
   transition: box-shadow 160ms var(--ease-out);
@@ -517,7 +517,7 @@
   box-shadow: inset 0 0 0 1px var(--hair-2);
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   cursor: pointer;
 }
@@ -592,7 +592,7 @@
 }
 
 .result strong {
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .result span {
@@ -699,13 +699,13 @@
 
 .again {
   margin-left: -8px;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-3);
 }
 
 .barProblem {
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--alert);
 }
 
@@ -798,7 +798,7 @@
 .stats dt,
 .facts dt {
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
 }
 
@@ -807,7 +807,7 @@
   gap: 2px;
   font-family: var(--font-display);
   font-size: 1.375rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.015em;
   line-height: 1.2;
   color: var(--ink);
@@ -818,7 +818,7 @@
   display: block;
   font-family: var(--font-text);
   font-size: 0.8125rem;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-2);
 }
@@ -967,7 +967,7 @@
 .rxLine > span {
   margin-right: 6px;
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
 }
 
@@ -1064,7 +1064,7 @@
 
 .remarkBy {
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
 }
 
@@ -1090,5 +1090,5 @@
 .coachAside summary {
   cursor: pointer;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
 }

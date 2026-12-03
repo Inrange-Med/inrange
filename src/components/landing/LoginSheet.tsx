@@ -18,7 +18,6 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, WarningCircle, X } from "@phosphor-icons/react";
 import { prepareSignIn, sendOtp, verifyOtp } from "@/services/authService";
 import { getSessionUser, homePathFor, saveSession } from "@/lib/session/authSession";
-import ContourField from "./ContourField";
 import { Wordmark } from "./ui";
 import s from "./LoginSheet.module.css";
 
@@ -292,7 +291,6 @@ export default function LoginSheet() {
         onPointerCancel={onDragEnd}
       >
         <span className={s.handle} aria-hidden="true" />
-        <ContourField className={s.field} density={10} lineAlpha={0.13} signalAlpha={0.42} seed={11} />
         {/* back (on the code step), the wordmark, close: three columns so the wordmark stays dead centre */}
         <div ref={topRef} className={s.top}>
           {authStep === "otp" ? (
