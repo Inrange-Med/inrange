@@ -133,7 +133,9 @@ export function CallRoom({
     const onPermissionsRequested = async (data: { permissions: string[] }) => {
       // Android: 100ms asks us to request what it needs, then to say we did
       const result = await PermissionsAndroid.requestMultiple(data.permissions as Permission[]).catch(() => null);
-      const granted = !!result && Object.values(result).every((v) => v === PermissionsAndroid.RESULTS.GRANTED);
+      // only the camera and microphone are needed; a refused Bluetooth prompt (no headset) must not end the call
+      const needed = [PermissionsAndroid.PERMISSIONS.CAMERA, PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
+      const granted = !!result && needed.every((p) => !(p in result) || result[p as Permission] === PermissionsAndroid.RESULTS.GRANTED);
       if (!granted) {
         handlers.current.onPermissionDenied();
         return;

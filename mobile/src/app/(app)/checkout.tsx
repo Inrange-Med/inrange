@@ -27,7 +27,7 @@ import { PAYMENT_PURPOSES, type PaymentOrder, type PaymentPurpose, type Razorpay
 import { Button, Card, Empty, Facts, Notice, Screen, Skeleton, Text, color, space } from "@m/kit";
 import { Bill } from "@m/kit/Bill";
 import { goHome, goOnTo, isPaymentLink, openPaymentLink, safeReturnPath } from "@m/features/payments/checkout";
-import { clearPending, isMockPayment, notePending, openNativeCheckout, paidOnServer, readPending, usableRazorpayKey } from "@m/features/payments/razorpayNative";
+import { notePaidResult, clearPending, isMockPayment, notePending, openNativeCheckout, paidOnServer, readPending, usableRazorpayKey } from "@m/features/payments/razorpayNative";
 
 /** The page's own words per purpose; what is bought and its price always come from the order. */
 const PURPOSE_WORDS: Record<PaymentPurpose, { title: string; sub: string | null; paid: string }> = {
@@ -86,6 +86,7 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
   const [notice, setNotice] = useState<Notice_>(null);
   const [unconfirmed, setUnconfirmed] = useState<RazorpayPaymentResult | null>(null);
   const [paid, setPaidState] = useState<PaidOrder | null>(null);
+  const windowOpen = useRef(false);
   const [stalled, setStalled] = useState(false);
   // refs for the async paths (Razorpay, AppState) that outlive a render
   const busyRef = useRef<string | null>(null);
@@ -116,6 +117,16 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
       try {
         // the app was closed mid-payment last time: the server says whether that order was paid
         const pending = await readPending(purpose, referenceId);
+        if (pending?.result) {
+          // Razorpay said paid last time but the app closed before the server confirmed: confirm it now
+          const confirmed = await verifyPayment(pending.result).then(() => true, () => false);
+          if (!live) return;
+          if (confirmed) {
+            setPaid({ title: pending.title, amountPaise: pending.amountPaise, paymentReference: pending.result.razorpayPaymentId });
+            setState({ status: "missing" });
+            return;
+          }
+        }
         if (pending) {
           const record = await paidOnServer(pending.orderId).catch(() => null);
           if (!live) return;
@@ -146,6 +157,8 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
   const paymentReady = order ? usableRazorpayKey(order.razorpayKeyId) !== null : false;
 
   const confirm = async (current: PaymentOrder, result: RazorpayPaymentResult) => {
+    // saved first: if the app dies during the verify below, the next open confirms this payment
+    await notePaidResult(result);
     setBusyLabel("Confirming payment");
     setNotice({ tone: "info", text: "Payment received. We are confirming it with Razorpay." });
     let lastError: unknown = null;
@@ -174,13 +187,15 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
   };
 
   const pay = async (current: PaymentOrder) => {
-    if (busyRef.current !== null || paidRef.current) return;
+    // one Razorpay window at a time, even after "Check payment" (the first window may still answer)
+    if (busyRef.current !== null || paidRef.current || windowOpen.current) return;
     if (unconfirmed) return confirm(current, unconfirmed);
     setBusyLabel("Paying");
     setNotice(null);
     setStalled(false);
     const user = getSessionUser();
     await notePending({ orderId: current.orderId, purpose: purpose!, referenceId, title: current.title, amountPaise: current.amountPaise, at: Date.now() });
+    windowOpen.current = true;
     try {
       const outcome = await openNativeCheckout({
         orderId: current.orderId,
@@ -191,6 +206,8 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
         customerName: user?.fullName ?? "",
         customerMobile: user?.mobile ?? "",
         themeColour: color.green,
+      }).finally(() => {
+        windowOpen.current = false;
       });
       // a success always counts, even after a "Check payment" tap; anything else is too late once paid
       if (outcome.kind === "paid") return confirm(current, outcome.result);

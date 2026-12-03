@@ -1,3 +1,4 @@
+import { getAccessToken, subscribeToSession } from "@/lib/session/authSession";
 /**
  * Razorpay's native checkout (react-native-razorpay) for an order the backend already created: the app's
  * version of src/lib/payments/razorpayCheckout.ts, with the same outcomes (paid, closed with or without a
@@ -109,7 +110,33 @@ const PENDING_KEY = "inrange.checkout.pending";
 /** A payment window older than this is not waited on any more (Razorpay orders the app made stay open far longer, but a person does not). */
 const PENDING_MAX_MS = 6 * 60 * 60 * 1000;
 
-export type PendingCheckout = { orderId: string; purpose: PaymentPurpose; referenceId: string; title: string; amountPaise: number; at: number };
+export type PendingCheckout = {
+  orderId: string;
+  purpose: PaymentPurpose;
+  referenceId: string;
+  title: string;
+  amountPaise: number;
+  at: number;
+  /** Razorpay's success, saved BEFORE the server verify, so a payment survives the app dying mid-verify */
+  result?: RazorpayPaymentResult;
+};
+
+/** Adds Razorpay's success to the open pending record (no health data: ids and a signature only). */
+export async function notePaidResult(result: RazorpayPaymentResult) {
+  try {
+    const raw = await SecureStore.getItemAsync(PENDING_KEY);
+    if (!raw) return;
+    const pending = JSON.parse(raw) as PendingCheckout;
+    if (pending.orderId === result.orderId) await notePending({ ...pending, result });
+  } catch {
+    // the server's webhook still records the payment
+  }
+}
+
+// a signed-out or deleted account leaves no payment record on the phone
+subscribeToSession(() => {
+  if (!getAccessToken()) void clearPending();
+});
 
 export async function notePending(pending: PendingCheckout) {
   await SecureStore.setItemAsync(PENDING_KEY, JSON.stringify(pending)).catch(() => {});

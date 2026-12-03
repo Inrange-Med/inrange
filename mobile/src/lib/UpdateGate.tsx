@@ -4,10 +4,9 @@ import { Linking, Platform, StyleSheet, View } from "react-native";
 import { Button, Text, Wordmark, color, space } from "@m/kit";
 import { fetchRemoteConfig, isOutdated } from "./remoteConfig";
 
-const STORE_URL = Platform.select({
-  ios: "https://apps.apple.com/in/app/inrange/id0000000000",
-  default: "market://details?id=com.inrangemed.app",
-});
+// the App Store link is set in public/app-config.json (iosStoreUrl) once the app has its store id
+const storeUrl = (iosStoreUrl?: string) =>
+  Platform.OS === "ios" ? iosStoreUrl || "itms-apps://apps.apple.com/in/search?term=inrange" : "market://details?id=com.inrangemed.app";
 
 /**
  * On launch: applies a downloaded over-the-air fix on the next start (never mid-session), and blocks
@@ -15,9 +14,11 @@ const STORE_URL = Platform.select({
  */
 export function UpdateGate({ children }: { children: ReactNode }) {
   const [blocked, setBlocked] = useState<string | null>(null);
+  const [iosUrl, setIosUrl] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     fetchRemoteConfig().then((config) => {
+      setIosUrl(config.iosStoreUrl);
       if (isOutdated(config.minVersion)) setBlocked(config.message ?? "This version of inrange is out of date. Update it to keep using your care plan.");
     });
     if (!__DEV__ && Updates.isEnabled) {
@@ -33,7 +34,7 @@ export function UpdateGate({ children }: { children: ReactNode }) {
       <Wordmark height={30} />
       <Text variant="title">update inrange.</Text>
       <Text variant="body">{blocked}</Text>
-      <Button label="Update now" onPress={() => Linking.openURL(STORE_URL)} />
+      <Button label="Update now" onPress={() => Linking.openURL(storeUrl(iosUrl))} />
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { usePreventScreenCapture } from "expo-screen-capture";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { useNow } from "@/hooks/useNow";
@@ -43,6 +44,8 @@ function OngoingCard({ booking, now }: { booking: LabBooking; now: number }) {
  * Tests under way show their steps; earlier ones are one row each. The one action is "Book a home test".
  */
 export default function LabTests() {
+  // test names and statuses are health information: no screenshots or screen recording here
+  usePreventScreenCapture();
   const bookings = useLoad(listMyLabBookings);
   const now = useNow();
   const all = bookings.data ?? [];

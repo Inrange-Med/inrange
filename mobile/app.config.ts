@@ -37,6 +37,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       ITSAppUsesNonExemptEncryption: false,
       // the call keeps its sound when the screen locks
       UIBackgroundModes: ["audio"],
+      // Razorpay lists the patient's UPI apps only if iOS lets the app ask whether they are installed
+      LSApplicationQueriesSchemes: ["tez", "phonepe", "paytmmp", "gpay", "bhim", "credpay", "upi", "ppe"],
     },
     privacyManifests: {
       NSPrivacyTracking: false,

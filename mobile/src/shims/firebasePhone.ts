@@ -11,6 +11,9 @@ type Confirmation = { confirm: (code: string) => Promise<{ user: { getIdToken: (
 
 const hasFirebase = Boolean((Constants.expoConfig?.extra as { hasFirebase?: boolean } | undefined)?.hasFirebase);
 let pending: { mobile: string; confirmation: Confirmation } | null = null;
+/** Firebase's proof of this number, kept briefly so a failed backend step can be retried with the same code. */
+let proven: { mobile: string; idToken: string; at: number } | null = null;
+const PROVEN_MS = 10 * 60 * 1000;
 
 function auth() {
   // required lazily: the native module exists only in builds made with the config files
@@ -22,6 +25,7 @@ function auth() {
 export function warmFirebaseSignIn(): void {}
 
 export async function sendFirebaseCode(mobile: string): Promise<void> {
+  proven = null;
   if (!hasFirebase) throw new Error("Sign-in by SMS is not set up in this build yet. Use the test number, or try again after the next update.");
   const confirmation = (await auth().signInWithPhoneNumber(`+91${mobile}`)) as Confirmation;
   pending = { mobile, confirmation };
@@ -29,12 +33,14 @@ export async function sendFirebaseCode(mobile: string): Promise<void> {
 
 /** The Firebase ID token for a code Firebase sent, or null when the code came from the API. */
 export async function confirmFirebaseCode(mobile: string, code: string): Promise<string | null> {
+  if (proven && proven.mobile === mobile && Date.now() - proven.at < PROVEN_MS) return proven.idToken;
   if (!pending || pending.mobile !== mobile) return null;
   try {
     const credential = await pending.confirmation.confirm(code);
     if (!credential) throw new Error("That code did not work. Check it and try again.");
     const idToken = await credential.user.getIdToken();
     pending = null;
+    proven = { mobile, idToken, at: Date.now() };
     // Firebase keeps no session: the backend's token is the only one (as on the web)
     auth().signOut().catch(() => {});
     return idToken;

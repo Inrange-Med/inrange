@@ -6,7 +6,7 @@ import * as Application from "expo-application";
  *   off          features switched off without a release, e.g. ["video"] (the kill switch)
  * A failed fetch never blocks the app: the last good answer, else everything on.
  */
-export type RemoteConfig = { minVersion: string; off: string[]; message?: string };
+export type RemoteConfig = { minVersion: string; off: string[]; message?: string; iosStoreUrl?: string };
 const URL_ = "https://inrangemed.com/app-config.json";
 let last: RemoteConfig = { minVersion: "0.0.0", off: [] };
 
@@ -18,7 +18,7 @@ export async function fetchRemoteConfig(): Promise<RemoteConfig> {
     clearTimeout(timer);
     if (res.ok) {
       const body = (await res.json()) as Partial<RemoteConfig>;
-      last = { minVersion: body.minVersion ?? "0.0.0", off: Array.isArray(body.off) ? body.off : [], message: body.message };
+      last = { minVersion: body.minVersion ?? "0.0.0", off: Array.isArray(body.off) ? body.off : [], message: body.message, iosStoreUrl: body.iosStoreUrl };
     }
   } catch {
     // keep the last good answer

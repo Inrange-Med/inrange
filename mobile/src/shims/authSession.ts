@@ -4,6 +4,7 @@
  * The web's functions are synchronous, so the session is read once at launch (loadSession) and held in
  * memory; every change is written through to secure storage.
  */
+import { File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
 export type UserRole = "PATIENT" | "DOCTOR" | "ADMIN" | "COACH" | "SALES" | "OPS";
@@ -30,6 +31,18 @@ const announce = () => listeners.forEach((listener) => listener());
 
 /** Reads the stored session once, before the first screen renders. */
 export async function loadSession() {
+  // iOS keeps Keychain items after the app is deleted: a fresh install must never open a previous
+  // patient's account (a reinstall, or a phone handed on). The sandbox marker goes with the app.
+  try {
+    const marker = new File(Paths.document, ".inrange-installed");
+    if (!marker.exists) {
+      await SecureStore.deleteItemAsync(KEYS.accessToken, STORE_OPTS).catch(() => {});
+      await SecureStore.deleteItemAsync(KEYS.user, STORE_OPTS).catch(() => {});
+      marker.create();
+    }
+  } catch {
+    // no marker possible: keep going; the server still checks every session
+  }
   try {
     token = await SecureStore.getItemAsync(KEYS.accessToken, STORE_OPTS);
     const raw = await SecureStore.getItemAsync(KEYS.user, STORE_OPTS);

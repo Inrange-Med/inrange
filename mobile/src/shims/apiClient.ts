@@ -26,6 +26,9 @@ export type ApiEnvelope<T> = {
 };
 
 /** Fired on window after every successful write, so screens that count work (the doctor's badges) refresh. */
+/** Every request gives up after this long and says so (a hung payment screen traps a patient). */
+const REQUEST_TIMEOUT_MS = 25_000;
+
 export const DATA_CHANGED_EVENT = "inrange:data-changed";
 const dataListeners = new Set<() => void>();
 /** Calls listener after every successful write (the web's window event, natively). */
@@ -142,8 +145,18 @@ export async function apiRequest<TBody = ApiEnvelope<unknown>>(
   const token = authenticated ? getAccessToken() : null;
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const send = () =>
-    fetch(buildUrl(path, query), {
+  // a stalled mobile network must never leave a screen waiting forever (payments above all)
+  const timedSignal = () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error("TIMEOUT")), REQUEST_TIMEOUT_MS);
+    signal?.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
+    controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    return { signal: controller.signal, done: () => clearTimeout(timer), timedOut: () => controller.signal.aborted && !signal?.aborted };
+  };
+  let current = timedSignal();
+  const send = () => {
+    current = timedSignal();
+    return fetch(buildUrl(path, query), {
       method,
       headers,
       body:
@@ -152,8 +165,9 @@ export async function apiRequest<TBody = ApiEnvelope<unknown>>(
           : isFormData
             ? (body as FormData)
             : JSON.stringify(body),
-      signal,
-    });
+      signal: current.signal,
+    }).finally(() => current.done());
+  };
   let response: Response;
   try {
     // a read that got no answer, or a gateway error (502 to 504), is a brief platform blip: it is safe
@@ -163,14 +177,16 @@ export async function apiRequest<TBody = ApiEnvelope<unknown>>(
       return send();
     };
     response = await send().catch((firstError: Error) => {
-      if (method !== "GET" || firstError.name === "AbortError")
+      if (method !== "GET" || (firstError.name === "AbortError" && !current.timedOut()))
         throw firstError;
       return retry();
     });
     if (method === "GET" && [502, 503, 504].includes(response.status))
       response = await retry();
   } catch (networkError) {
-    if ((networkError as Error).name === "AbortError") throw networkError;
+    if ((networkError as Error).name === "AbortError" && !current.timedOut()) throw networkError;
+    if (current.timedOut())
+      throw new ApiError("inrange is taking too long to answer. Check your connection and try again.", 0, null);
     throw new ApiError(
       "Cannot reach inrange. Check your connection and try again.",
       0,
@@ -193,7 +209,7 @@ export async function apiRequest<TBody = ApiEnvelope<unknown>>(
   // the backend answers a missing or expired sign-in with HTTP 200 and error "NOT_AUTHORISED"; treat it as a 401
   const notAuthorised = response.status === 401 || isNotAuthorisedBody(parsed);
   if (notAuthorised) {
-    if (token) clearSession();
+    if (token && getAccessToken() === token) clearSession();
     throw new ApiError(
       "Your session has ended. Please sign in again.",
       401,
@@ -275,12 +291,28 @@ export async function apiDownload(path: string, fileName: string): Promise<strin
   try {
     if (target.exists) target.delete();
     const file = await File.downloadFileAsync(buildUrl(path), target, { headers });
+    // the backend can answer an expired session with HTTP 200 and a small JSON body: that is not a file
+    if ((file.size ?? 0) < 4096) {
+      const head = (await file.text()).trimStart();
+      if (head.startsWith("{")) {
+        file.delete();
+        let parsed: unknown = head;
+        try {
+          parsed = JSON.parse(head);
+        } catch {
+          // shown as a plain failure below
+        }
+        if (isNotAuthorisedBody(parsed)) throw new Error("NOT_AUTHORISED");
+        throw new ApiError(messageFrom(parsed, 0), 0, parsed);
+      }
+    }
     return file.uri;
   } catch (caught) {
     if (target.exists) target.delete();
+    if (caught instanceof ApiError) throw caught;
     const message = String((caught as Error)?.message ?? "");
     if (/401|NOT_AUTH/i.test(message)) {
-      if (token) clearSession();
+      if (token && getAccessToken() === token) clearSession();
       throw new ApiError("Your session has ended. Please sign in again.", 401, null);
     }
     throw new ApiError("This file could not be opened. Check your connection and try again.", 0, null);

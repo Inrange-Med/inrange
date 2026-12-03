@@ -29,12 +29,16 @@ export async function setAppLock(on: boolean) {
  * minute away (failure mode 8).
  */
 export function AppLock({ children }: { children: ReactNode }) {
-  const [covered, setCovered] = useState(false);
+  // covered until the lock setting is read, so Home never shows for a frame before the lock
+  const [covered, setCovered] = useState(true);
   const [locked, setLocked] = useState(false);
   const leftAt = useRef<number | null>(null);
 
   useEffect(() => {
-    readAppLock().then((on) => setLocked(on && Boolean(getAccessToken())));
+    readAppLock().then((on) => {
+      setLocked(on && Boolean(getAccessToken()));
+      setCovered(false);
+    });
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         setCovered(false);
