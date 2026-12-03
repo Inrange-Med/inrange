@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Jost } from "next/font/google";
 import "./globals.css";
 import { SITE } from "@/components/landing/tools/catalog";
+import MetaPixel from "@/components/landing/MetaPixel";
 
 /* The root layout for every page, public and signed in.
    Jost, everywhere (inrange brand guidelines v1.1): headings in Medium 500,
@@ -52,6 +53,7 @@ export default function RootLayout({
       </head>
       <body>
         {children}
+        <MetaPixel />
         {/* Start the reveals already on screen at first paint, without waiting for the page's JavaScript
             (about two seconds on a mid-range phone). Two frames later, so the transition still plays. The
             main content then counts as visible straight away, which is what Google measures (LCP). */}

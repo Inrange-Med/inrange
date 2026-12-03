@@ -33,6 +33,7 @@ export default function PrivacyPage() {
             "You, and the doctor caring for you. Every time a doctor opens or changes your record, it is logged.",
             "When you book a home blood test, the partner lab receives what it needs to collect the sample: name, age, gender, mobile, email and address.",
             "When you pay, the payment provider receives the amount and your mobile number.",
+            "On our public pages, never inside your account, Meta's advertising pixel records which pages you visit so we can measure our ads. It never receives your answers, health details or contact details.",
           ],
         },
         {
