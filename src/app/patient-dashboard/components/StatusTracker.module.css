@@ -46,7 +46,7 @@
   text-wrap: balance;
 }
 [data-state="done"] > .trackLabel {
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-2);
 }
 [data-state="now"] > .trackLabel {

@@ -81,13 +81,13 @@
 }
 .maintLabel {
   font-family: var(--font-text);
-  font-weight: 560;
+  font-weight: 600;
   font-size: 34px;
   fill: var(--signal-ink);
 }
 .maintSub {
   display: none;
-  font-weight: 450;
+  font-weight: 400;
 }
 @media (min-width: 768px) {
   .maintLabel {
@@ -308,12 +308,12 @@
 }
 .when {
   font-size: 0.8125rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--signal-ink);
 }
 .title {
   font-family: var(--font-display);
-  font-weight: 560;
+  font-weight: 600;
   font-size: clamp(1.2rem, 1.08rem + 0.45vw, 1.45rem);
   line-height: 1.2;
   letter-spacing: -0.016em;
@@ -436,13 +436,13 @@
   }
   .title {
     font-size: 1.3rem;
-    font-weight: 520;
+    font-weight: 650;
     color: var(--ink-3);
     transition: color 240ms ease;
   }
   .ev[data-current] .title {
     color: var(--ink);
-    font-weight: 560;
+    font-weight: 600;
   }
   .bodyWrap {
     grid-template-rows: 0fr;

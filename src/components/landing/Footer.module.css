@@ -195,3 +195,4 @@
     column-gap: 56px;
   }
 }
+.foot { margin-bottom: var(--ink-inset); }

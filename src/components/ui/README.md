@@ -31,7 +31,7 @@ never calls a service. Each `X.tsx` default-exports `X`; its styles sit beside i
 
 | File | Import as | What it holds |
 | --- | --- | --- |
-| `appTheme.css` | (global, via `AppTheme`) | Tokens (colour, radius, easing, type), element base styles, `.btn`, `.num`, `.sr-only`, `.tag`, `.art`. |
+| `appTheme.css` | (global, via `AppTheme`) | Element base styles, `.num`, `.sr-only`, `.art`. Tokens come from `brand/tokens.json` (generated `src/styles/tokens.css`); `.btn` and `.tag` from `src/app/globals.css`. |
 | `FormControls.module.css` | `formStyles` | Fields, labels, inputs, the full-width action (`go`), quiet links, round icon buttons, hints, errors, the spinner. |
 | `CardSurface.module.css` | `surfaceStyles` | The bare card surface (`card`). |
 | `PageLayout.module.css` | `layoutStyles` | The page column (`page`, `page narrow`). |

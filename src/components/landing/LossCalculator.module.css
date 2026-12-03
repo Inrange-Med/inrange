@@ -109,7 +109,7 @@
 .to {
   margin: 0 0.18em;
   font-size: 0.36em;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
 }
@@ -119,7 +119,7 @@
   gap: 10px;
   font-family: var(--font-display);
   font-size: clamp(4.2rem, 3rem + 6vw, 7rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 0.92;
   letter-spacing: -0.035em;
   font-variant-numeric: proportional-nums lining-nums;
@@ -147,14 +147,14 @@
   margin-inline: 0.22em;
   font-family: var(--font-text);
   font-size: 0.3em;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
 }
 .unit {
   font-family: var(--font-text);
   font-size: 1.25rem;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
 }
@@ -163,13 +163,13 @@
   margin-top: 4px;
   font-family: var(--font-display);
   font-size: 1.3rem;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.3;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 .when strong {
-  font-weight: 560;
+  font-weight: 600;
 }
 .sub {
   font-size: 0.9375rem;
@@ -215,7 +215,7 @@
 }
 .values > .end {
   color: var(--ink);
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .track {
@@ -305,7 +305,7 @@
   width: fit-content;
   min-height: 44px;
   font-size: 0.9375rem;
-  font-weight: 540;
+  font-weight: 650;
   color: var(--slate-800);
   text-decoration: underline;
   text-decoration-color: var(--hair-2);
@@ -481,7 +481,7 @@
 .ledger dt > .num {
   font-family: var(--font-display);
   font-size: 1.375rem;
-  font-weight: 520;
+  font-weight: 650;
   line-height: 1.1;
   letter-spacing: -0.02em;
   color: var(--ink);
@@ -537,7 +537,7 @@
   min-height: 44px;
   padding-top: 6px;
   font-size: 0.875rem;
-  font-weight: 540;
+  font-weight: 650;
   color: var(--ink-2);
   cursor: pointer;
   list-style: none;

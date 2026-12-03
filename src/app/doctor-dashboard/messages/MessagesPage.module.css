@@ -115,7 +115,7 @@
   text-overflow: ellipsis;
   font-family: var(--font-display);
   font-size: 1.0625rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.01em;
 }
 
@@ -174,7 +174,7 @@
   align-self: center;
   margin: 14px 0 4px;
   font-size: 0.8125rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-3);
 }
 
@@ -209,7 +209,7 @@
 }
 
 .name span {
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-3);
 }
 
@@ -261,7 +261,7 @@
   align-items: center;
   gap: 6px;
   font-size: 0.8125rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-2);
   text-decoration: underline;
   text-decoration-color: var(--hair-2);
@@ -329,7 +329,7 @@
   color: var(--ink-2);
   font: inherit;
   font-size: 0.8125rem;
-  font-weight: 560;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 160ms var(--ease-out);
 }

@@ -12,7 +12,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, X } from "@phosphor-icons/react";
 import Wordmark from "@/components/ui/Wordmark";
-import ContourField from "@/components/ui/ContourField";
 import formStyles from "@/components/ui/styles/FormControls.module.css";
 import { pathAfterSignIn } from "@/lib/navigation/signInReturn";
 import {
@@ -51,13 +50,6 @@ export default function SignInFlow({
   return (
     <main className={styles.page}>
       <section className={styles.box} aria-labelledby="sign-in-title">
-        <ContourField
-          className={styles.field}
-          density={10}
-          lineAlpha={0.13}
-          signalAlpha={0.42}
-          seed={11}
-        />
         <header className={styles.top}>
           {stage === "code" ? (
             <button

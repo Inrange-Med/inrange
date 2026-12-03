@@ -27,7 +27,7 @@
 .brief strong {
   align-self: end;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--on-dark);
 }
 .brief strong[data-warn="true"] {

@@ -101,7 +101,7 @@
 }
 .lblOn {
   fill: var(--signal);
-  font-weight: 560;
+  font-weight: 600;
 }
 @media (min-width: 768px) {
   .lbl,

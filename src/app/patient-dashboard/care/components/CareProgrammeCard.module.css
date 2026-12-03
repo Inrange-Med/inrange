@@ -81,7 +81,7 @@
 .progName {
   font-family: var(--font-display);
   font-size: 1.1875rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.25;
 }
@@ -100,13 +100,13 @@
   min-width: 0;
   font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.01em;
 }
 .medText strong span {
   white-space: nowrap;
   margin-left: 4px;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-2);
 }
 .medText > span {
@@ -124,7 +124,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--slate-800);
   text-decoration: none;
   white-space: nowrap;

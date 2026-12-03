@@ -9,7 +9,7 @@
 }
 .label {
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .hint {
@@ -144,7 +144,7 @@
   border: 0;
   background: none;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--slate-800);
   text-decoration: none;
   cursor: pointer;
@@ -152,7 +152,7 @@
 }
 .link:disabled {
   color: var(--ink-3);
-  font-weight: 450;
+  font-weight: 400;
   cursor: default;
 }
 @media (hover: hover) and (pointer: fine) {

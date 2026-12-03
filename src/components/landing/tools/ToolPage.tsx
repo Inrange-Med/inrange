@@ -165,7 +165,7 @@ export default function ToolPage({
               <Link href={base}>{guide ? "Guides" : "Free tools"}</Link>
             </nav>
             <Tag>{guide ? "Guide" : "Free tool"}</Tag>
-            <Mask as="h1" className={`h2 ${s.title}`} lines={title} soft={1} />
+            <Mask as="h1" className={`h2 keepcase ${s.title}`} lines={title} soft={1} />
             {/* no entrance animation: this answer is the largest thing on screen, so it must paint at once (LCP) */}
           <p className={s.answer}>
               {answer}

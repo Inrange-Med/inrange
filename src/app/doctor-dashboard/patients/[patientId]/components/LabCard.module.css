@@ -27,7 +27,7 @@
 
 .labHead strong {
   font-size: 1rem;
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .labHead > div > span {
@@ -56,12 +56,12 @@
 
 .table thead th {
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-3);
 }
 
 .table tbody th {
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .table td {
@@ -110,7 +110,7 @@
   align-items: center;
   gap: 7px;
   font-size: 0.8125rem;
-  font-weight: 560;
+  font-weight: 600;
   white-space: nowrap;
 }
 

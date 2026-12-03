@@ -89,7 +89,7 @@
 .waiting strong {
   font-family: var(--font-display);
   font-size: 1.25rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 .waiting p {
   max-width: 34ch;
@@ -105,7 +105,7 @@
   border-radius: 999px;
   background: var(--paper);
   font-size: 1rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--slate-950);
   cursor: pointer;
 }

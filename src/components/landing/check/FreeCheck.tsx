@@ -45,7 +45,6 @@ import { isValidMobile } from "@/lib/format/phone";
 import { getSessionUser, homePathFor } from "@/lib/session/authSession";
 import { updateReminderSettings } from "@/services/patientProfileService";
 import type { Gender } from "@/types/onboarding";
-import ContourField from "../ContourField";
 import { LISTED_DOCTORS } from "../doctor-data";
 import { Wordmark } from "../ui";
 import { MeasureField } from "../tools/kit";
@@ -733,8 +732,7 @@ export default function FreeCheck() {
 
   return (
     <main className={s.page} data-step={cur.key}>
-      <div className={s.band} data-dark>
-        <ContourField className={s.field} density={10} lineAlpha={0.12} signalAlpha={0.35} seed={23} interactive={false} />
+      <div className={s.band}>
         <header className={s.bar}>
           <a href="/" className={s.brand} aria-label="inrange home">
             <Wordmark height={30} />

@@ -34,12 +34,12 @@
 .appt[data-s="COMPLETED"] .apptWho strong,
 .appt[data-s="CANCELLED"] .apptWho strong {
   color: var(--ink-3);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .apptTime {
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .apptWho {
@@ -51,7 +51,7 @@
 .apptWho strong {
   /* a patient's name is never cut short */
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 

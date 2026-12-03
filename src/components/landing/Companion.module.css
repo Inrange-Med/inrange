@@ -174,7 +174,7 @@
 }
 .time {
   font-family: var(--font-text);
-  font-weight: 620;
+  font-weight: 650;
   font-size: 0.9375rem;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
@@ -424,7 +424,7 @@
   background: var(--signal-wash);
   color: var(--signal-ink);
   font-size: 0.6875rem;
-  font-weight: 560;
+  font-weight: 600;
 }
 .flagHead {
   font-weight: 600;
@@ -442,7 +442,7 @@
   border-radius: 999px;
   background: var(--bg);
   font-size: 0.75rem;
-  font-weight: 540;
+  font-weight: 650;
 }
 .book {
   margin-left: auto;

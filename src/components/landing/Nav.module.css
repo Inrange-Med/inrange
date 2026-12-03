@@ -80,7 +80,7 @@
   text-decoration: none;
   font-family: var(--font-display);
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.006em;
   color: rgb(238 239 240 / 0.66);
   transition: color 240ms ease;
@@ -190,7 +190,7 @@
 .panelName {
   font-family: var(--font-display);
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.006em;
   text-wrap: balance;
@@ -219,7 +219,7 @@
   color: var(--on-dark-2);
   font-family: var(--font-display);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   transition:
     background-color 200ms var(--ease-out),
@@ -286,7 +286,7 @@
   background: rgb(255 255 255 / 0.07);
   font-family: var(--font-display);
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.006em;
   color: var(--on-dark);
   text-decoration: none;
@@ -314,14 +314,12 @@
   height: 44px;
   padding: 0 18px;
   border-radius: 999px;
-  /* the same glacier finish as every light action */
-  background: linear-gradient(180deg, var(--glacier-hi) 0%, var(--glacier) 100%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.95),
-    inset 0 -1px 0 rgb(24 32 40 / 0.07);
-  color: var(--slate-950);
+  /* the kit's main button: flat green, dark green lowercase text */
+  background: var(--signal);
+  color: var(--signal-ink);
+  text-transform: lowercase;
   font-family: var(--font-display);
-  font-weight: 560;
+  font-weight: 600;
   font-size: 0.9375rem;
   letter-spacing: -0.006em;
   text-decoration: none;
@@ -333,7 +331,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .cta:hover {
-    background: linear-gradient(180deg, #ffffff 0%, var(--glacier-hi) 100%);
+    background: #36c474;
   }
 }
 
@@ -478,7 +476,7 @@
 .menuLinks > a {
   font-family: var(--font-display);
   font-size: clamp(2rem, 9vw, 2.6rem);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.1;
   padding: 12px 0;
@@ -522,7 +520,7 @@
   align-self: end;
   font-family: var(--font-display);
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.15;
 }
 .menuProgs .panelState {
@@ -545,7 +543,7 @@
   background: none;
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--on-dark);
   text-decoration: underline;
   text-decoration-color: var(--hair-dark);
@@ -612,7 +610,7 @@
 .dock p strong {
   display: block;
   color: var(--on-dark);
-  font-weight: 560;
+  font-weight: 600;
 }
 .dock :global(.btn) {
   min-height: 46px;

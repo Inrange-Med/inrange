@@ -12,7 +12,7 @@
 .hello {
   font-family: var(--font-display);
   font-size: clamp(2rem, 1.7rem + 1.2vw, 2.5rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.025em;
 }
@@ -37,7 +37,7 @@
   min-height: 60px;
   padding: 0 20px;
   font-size: 1.0625rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   text-decoration: none;
   transition: background-color 160ms var(--ease-out);

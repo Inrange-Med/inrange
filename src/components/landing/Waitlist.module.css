@@ -93,7 +93,7 @@
   margin-top: 2px;
   padding-right: 52px;
   font-family: var(--font-display);
-  font-weight: 520;
+  font-weight: 650;
   font-size: clamp(1.6rem, 1.3rem + 1vw, 2rem);
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -125,7 +125,7 @@
   display: grid;
   gap: 6px;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .field small {

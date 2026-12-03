@@ -11,7 +11,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
 import AppTheme from "@/components/ui/AppTheme";
-import ContourField from "@/components/ui/ContourField";
 import Wordmark from "@/components/ui/Wordmark";
 import { useSignedInHome } from "@/hooks/useSignedInHome";
 import styles from "./NotFoundView.module.css";
@@ -47,12 +46,6 @@ export default function NotFoundView() {
   return (
     <AppTheme>
       <main className={styles.page}>
-        <ContourField
-          className={styles.field}
-          density={10}
-          lineAlpha={0.12}
-          signalAlpha={0.5}
-        />
         <Link href="/" className={styles.brand} aria-label="inrange home">
           <Wordmark />
         </Link>

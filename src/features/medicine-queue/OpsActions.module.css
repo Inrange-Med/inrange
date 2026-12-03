@@ -22,7 +22,7 @@
   background: var(--slate-900);
   font: inherit;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--on-dark);
   cursor: pointer;
 }

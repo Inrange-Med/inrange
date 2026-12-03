@@ -104,7 +104,7 @@
 .stickerLabel {
   font-family: var(--font-display);
   font-size: 0.5625rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   line-height: 1;
@@ -223,7 +223,7 @@
 }
 .vTitle {
   font-family: var(--font-display);
-  font-weight: 560;
+  font-weight: 600;
   font-size: 1.125rem;
   line-height: 1.3;
   letter-spacing: -0.014em;
@@ -261,7 +261,7 @@
 }
 .vRows dd {
   text-align: right;
-  font-weight: 520;
+  font-weight: 650;
 }
 .intact {
   color: var(--signal-ink);

@@ -60,7 +60,7 @@
   background: none;
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   cursor: pointer;
 }
@@ -115,12 +115,12 @@
   padding-top: 14px;
   border-top: 1px solid var(--hair);
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
 }
 
 /* the time stamp steps back from the doctor's name */
 .sig > :global(.num) {
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-3);
 }
 

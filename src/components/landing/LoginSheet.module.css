@@ -39,8 +39,14 @@
   padding: clamp(12px, 2.2vh, 22px) clamp(16px, 4.6vw, 32px)
     calc(clamp(18px, 3.6vh, 36px) + env(safe-area-inset-bottom));
   border-radius: var(--r-surface) var(--r-surface) 0 0;
-  background: var(--slate-950);
-  color: var(--on-dark);
+  /* kit v2: app screens are white; the plate's dark tokens resolve to the white card's */
+  background: var(--paper);
+  color: var(--ink);
+  --on-dark: var(--ink);
+  --on-dark-2: var(--ink-2);
+  --on-dark-3: var(--ink-3);
+  --hair-dark: var(--hair-card);
+  --signal-soft: var(--green-text);
   text-align: center;
   box-shadow: 0 -18px 48px -24px rgb(10 11 12 / 0.4);
   animation: rise 480ms var(--ease-drawer) both;
@@ -52,9 +58,9 @@
   height: 100%;
   z-index: -1;
 }
-/* every focus ring on the plate is the light signal; the site's ink ring would vanish on slate */
+/* focus rings on the white plate are ink */
 .panel :focus-visible {
-  outline-color: var(--signal);
+  outline-color: var(--ink);
 }
 
 /* a laptop: the plate settles into the middle of the screen */
@@ -110,7 +116,7 @@
   width: 40px;
   height: 5px;
   border-radius: 999px;
-  background: rgb(236 237 239 / 0.24);
+  background: var(--hair-2);
   translate: -50% 0;
 }
 /* a larger grip than the bar it draws */
@@ -175,12 +181,12 @@
   width: 44px;
   height: 44px;
 }
-/* the wordmark is ink or paper only, never the accent */
+/* the word in ink on the white plate; the plus stays green (Wordmark) */
 .brand {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--paper);
+  color: var(--ink);
 }
 .round {
   display: grid;
@@ -191,7 +197,7 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: rgb(236 237 239 / 0.08);
+  background: var(--bg);
   color: var(--on-dark);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -205,7 +211,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .round:not(:disabled):hover {
-    background: rgb(236 237 239 / 0.14);
+    background: var(--bg-2);
   }
 }
 .round:focus-visible {
@@ -241,7 +247,7 @@
 .title {
   margin: 0;
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
   font-size: min(clamp(1.75rem, 1.5rem + 1vw, 2.375rem), 5.2vh);
   line-height: 1.06;
   letter-spacing: -0.022em;
@@ -270,7 +276,7 @@
 .label {
   padding-left: 22px;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--on-dark-2);
 }
 
@@ -291,7 +297,7 @@
   box-shadow: inset 0 0 0 2px var(--signal);
 }
 .phone[data-invalid="true"] {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--alert) 38%, var(--paper));
+  box-shadow: inset 0 0 0 2px var(--status-high);
 }
 .prefix {
   position: relative;
@@ -300,7 +306,7 @@
   align-self: stretch;
   padding: 0 14px 0 22px;
   font-size: 1.0625rem;
-  font-weight: 560;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 /* a hairline divider, inset from the pill's edges */
@@ -387,7 +393,7 @@
   margin: 0;
   font-size: 0.875rem;
   line-height: 1.45;
-  color: color-mix(in srgb, var(--alert) 38%, var(--paper));
+  color: var(--status-high);
   animation: fade 200ms var(--ease-out) both;
 }
 .fieldError {
@@ -433,9 +439,9 @@
 }
 /* not ready yet (the number or the code is short): the plate's quiet tokens, never a dimmed pill */
 .go:disabled:not([data-busy="true"]) {
-  --btn-bg: rgb(236 237 239 / 0.1);
+  --btn-bg: var(--bg);
   --btn-fg: var(--on-dark-2);
-  --well-bg: rgb(236 237 239 / 0.08);
+  --well-bg: transparent;
   --well-fg: var(--on-dark-2);
   box-shadow: none;
 }
@@ -447,14 +453,14 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .go:disabled:not([data-busy="true"]):hover {
-    --btn-bg: rgb(236 237 239 / 0.1);
+    --btn-bg: var(--bg);
   }
   .go:disabled:hover :global(.well) {
     transform: none;
   }
 }
 .go:focus-visible {
-  outline: 2px solid var(--signal-soft);
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 /* waiting: a short arc turning inside the button's well */
@@ -568,7 +574,7 @@
   font-family: var(--font-display);
   /* six cells are smaller than the prototype's four on a phone; the digit keeps the same share */
   font-size: min(1.75rem, calc(var(--c) * 0.52));
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: -0.02em;
 }
 .digit:not(:empty) {
@@ -651,7 +657,7 @@
   border: 0;
   background: none;
   font-size: 0.9375rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--signal-soft);
   text-decoration: none;
   cursor: pointer;
@@ -659,7 +665,7 @@
 }
 .links button:disabled {
   color: var(--on-dark-3);
-  font-weight: 450;
+  font-weight: 400;
   cursor: default;
 }
 @media (hover: hover) and (pointer: fine) {

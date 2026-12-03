@@ -6,18 +6,6 @@ import { SEAL } from "./Pharmacy";
 import HeroVideo from "./HeroVideo";
 import s from "./Hero.module.css";
 
-function Ruler() {
-  // 1 tick every 8px, a longer index tick every 5th: the brand's measuring edge
-  const ticks = Array.from({ length: 121 }, (_, i) => i);
-  return (
-    <svg className={s.ruler} viewBox="0 0 14 968" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
-      {ticks.map((i) => (
-        <line key={i} x1={i % 5 === 0 ? 0 : 7} x2="14" y1={4 + i * 8} y2={4 + i * 8} />
-      ))}
-    </svg>
-  );
-}
-
 /** the four programmes as one even index: name over status, equal cells, hairline rules. Rendered twice,
     one per breakpoint (display: none keeps a single copy in the accessibility tree): under the actions on
     laptops and tablets, under the photo on phones so the photo and its seal reach the first screen. */
@@ -45,8 +33,6 @@ export default function Hero() {
   preload("/img/hero-v4-poster.jpg", { as: "image", fetchPriority: "high" });
   return (
     <section id="top" className={s.hero} aria-labelledby="hero-title">
-      {/* the plain side of the fluted glass, under the words (decorative: the words carry the meaning) */}
-      <div className={s.glass} aria-hidden="true" />
       <div className={s.panel}>
         <div className={s.copy}>
           <Mask
@@ -54,6 +40,7 @@ export default function Hero() {
             id="hero-title"
             className={`display ${s.title}`}
             lines={["Doctor-led care", "for weight and", "blood sugar."]}
+            soft={2}
             delay={150}
             join={false}
           />
@@ -62,7 +49,7 @@ export default function Hero() {
           </p>
           <div className={s.actions} suppressHydrationWarning data-reveal="rise" style={{ "--d": "640ms" } as React.CSSProperties}>
             <Cta variant="light" />
-            <a href="#check" className="btn btn--ghost-dark">
+            <a href="#check" className="btn btn--ghost">
               See what you could lose
             </a>
           </div>
@@ -73,13 +60,11 @@ export default function Hero() {
           </p>
           {index(s.indexTop, "760ms")}
         </div>
-        <Ruler />
       </div>
       {/* no reveal cover on the film: it is there and moving from the first frame (Arhaan, 21 Nov 2026: "too slow") */}
       <figure className={s.media}>
-        {/* a father and daughter flying a kite on a Delhi rooftop: how lightness feels, never a body (HeroVideo) */}
+        {/* everyday moments, how lightness feels, never a body (HeroVideo) */}
         <HeroVideo className={s.video} />
-        <span className={s.flutes} aria-hidden="true" />
         {/* the authenticity promise, as the label on the pack: every medicine traceable to its source */}
         <a href="#pharmacy" className={s.seal} suppressHydrationWarning data-reveal="rise" style={{ "--d": "1400ms" } as React.CSSProperties}>
           <span className={s.sealWell} aria-hidden="true">

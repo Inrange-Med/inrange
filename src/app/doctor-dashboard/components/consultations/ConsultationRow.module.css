@@ -20,7 +20,7 @@
   align-self: start;
   padding-top: 2px;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-2);
 }
 
@@ -33,7 +33,7 @@
 .name {
   justify-self: start;
   font-size: 1rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
   text-decoration: none;
   /* a patient's name is never cut short */
@@ -55,7 +55,7 @@
 .status {
   margin-top: 4px;
   font-size: 0.875rem;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink-2);
 }
 
@@ -72,7 +72,7 @@
 .status[data-state="CANCELLED"],
 .status[data-state="NO_CALL"] {
   color: var(--ink-3);
-  font-weight: 450;
+  font-weight: 400;
 }
 
 .actions {

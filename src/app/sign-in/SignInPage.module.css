@@ -1,5 +1,5 @@
-/* Sign in (from the design repository's AuthFlow.module.css; the stand-in SMS styles are dropped): one
-   centred dark plate carries the wordmark, the isolines and the form, on the porcelain page.
+/* Sign in: one centred white card (kit v2: app screens are white, black type, small green touches)
+   carries the wordmark and the form, on the sage page.
    Everything stays on one screen from 360 by 560 up; spacing follows the height. This sheet is the
    page and the plate (SignInFlow), the parts both steps share, and the rules that restyle a step's
    pieces on the plate (`.box .link`, `.box .go`), which need the plate's class; each step's own
@@ -17,61 +17,11 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  /* the porcelain page warmed by two washes: mint from the top left, deep teal from the bottom right */
-  background:
-    radial-gradient(
-      110% 70% at 8% -10%,
-      rgb(244 245 246 / 0.2),
-      transparent 62%
-    ),
-    radial-gradient(
-      90% 75% at 105% 108%,
-      rgb(25 26 28 / 0.16),
-      transparent 64%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--bg) 80%, var(--paper)),
-      var(--bg) 55%,
-      color-mix(in srgb, var(--bg-2) 70%, var(--bg))
-    );
-}
-/* faint isolines rising from the lower right corner, the same contour language as the plate, fading towards the form */
-.page::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: repeating-radial-gradient(
-    ellipse 120% 100% at 100% 100%,
-    transparent 0 38px,
-    rgb(25 26 28 / 0.09) 38px 39.5px
-  );
-  /* strongest in the lower right, gone before it reaches the form */
-  -webkit-mask-image: radial-gradient(
-    85% 75% at 100% 100%,
-    #000 10%,
-    transparent 75%
-  );
-  mask-image: radial-gradient(85% 75% at 100% 100%, #000 10%, transparent 75%);
-}
-/* a whisper of grain so the washes read as paper, not as a screen gradient */
-.page::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.35;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.11 0 0 0 0 0.25 0 0 0 0 0.27 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* kit v2: a flat sage page, no washes, isolines or grain */
+  background: var(--bg);
 }
 /* ---------- the dark plate ---------- */
 .box {
-  box-shadow:
-    0 30px 60px -30px rgb(10 11 12 / 0.45),
-    0 0 0 1px rgb(10 11 12 / 0.04);
   position: relative;
   isolation: isolate;
   overflow: clip;
@@ -82,9 +32,14 @@
   padding: clamp(12px, 2.2vh, 22px) clamp(16px, 4.6vw, 32px)
     clamp(18px, 3.6vh, 36px);
   border-radius: var(--r-surface);
-  background: var(--slate-950);
-  color: var(--on-dark);
-  text-align: center;
+  /* the plate was ink; its dark tokens now resolve to the white card's */
+  background: var(--paper);
+  color: var(--ink);
+  --on-dark: var(--ink);
+  --on-dark-2: var(--ink-2);
+  --on-dark-3: var(--ink-3);
+  --hair-dark: var(--hair-card);
+  --signal-soft: var(--green-text);
 }
 .field {
   position: absolute;
@@ -108,21 +63,21 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  /* the wordmark is ink or paper only, never the accent */
-  color: var(--paper);
+  /* the word is ink on the white card; the plus stays green (Wordmark) */
+  color: var(--ink);
 }
 .brand:focus-visible {
-  outline: 2px solid var(--signal);
+  outline: 2px solid var(--ink);
   outline-offset: 4px;
   border-radius: 7px;
 }
 .box .roundDark {
-  background: rgb(236 237 239 / 0.08);
-  color: var(--on-dark);
+  background: var(--bg);
+  color: var(--ink);
 }
 @media (hover: hover) and (pointer: fine) {
   .box .roundDark:hover {
-    background: rgb(236 237 239 / 0.14);
+    background: var(--bg-2);
   }
 }
 .box .roundDark:focus-visible {
@@ -162,7 +117,7 @@
 }
 .title {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
   font-size: min(clamp(1.75rem, 1.5rem + 1vw, 2.375rem), 5.2vh);
   line-height: 1.06;
   letter-spacing: -0.022em;
@@ -178,7 +133,7 @@
 }
 .sub strong {
   color: var(--on-dark);
-  font-weight: 560;
+  font-weight: 600;
   white-space: nowrap;
 }
 .box .link {
@@ -198,7 +153,7 @@
   gap: 8px;
   text-align: left;
 }
-/* the alert colour lifted towards paper, so an error still reads on the dark plate */
+/* the kit's high/low colour reads on the white card at 4.8:1 */
 .err {
   display: flex;
   gap: 8px;
@@ -206,7 +161,7 @@
   justify-content: center;
   font-size: 0.875rem;
   line-height: 1.45;
-  color: color-mix(in srgb, var(--alert) 38%, var(--paper));
+  color: var(--status-high);
 }
 .field2 .err {
   justify-content: flex-start;
@@ -225,13 +180,13 @@
 .box .go:disabled:hover,
 .box .go[data-ready="false"],
 .box .go[data-ready="false"]:hover {
-  --btn-bg: rgb(236 237 239 / 0.1);
-  --btn-fg: var(--on-dark-2);
-  --well-bg: rgb(236 237 239 / 0.08);
-  --well-fg: var(--on-dark-2);
+  --btn-bg: var(--bg);
+  --btn-fg: var(--ink-3);
+  --well-bg: transparent;
+  --well-fg: var(--ink-3);
 }
 .box .go:focus-visible {
-  outline: 2px solid var(--signal-soft);
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 .switch {

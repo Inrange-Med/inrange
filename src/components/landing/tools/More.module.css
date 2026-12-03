@@ -8,7 +8,7 @@
 .of {
   font-family: var(--font-text);
   font-size: 0.9375rem;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
 }
@@ -34,7 +34,7 @@
 }
 .part strong {
   font-family: var(--font-display);
-  font-weight: 540;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
@@ -69,7 +69,7 @@
   color: var(--ink-3);
 }
 .fillHead strong {
-  font-weight: 560;
+  font-weight: 600;
   color: var(--ink);
 }
 .fillTrack {
@@ -138,7 +138,7 @@
   gap: 4px 10px;
   font-family: var(--font-display);
   font-size: clamp(2.25rem, 1.6rem + 2.8vw, 3.6rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: proportional-nums lining-nums;
@@ -146,7 +146,7 @@
 .rangeBig span {
   font-family: var(--font-text);
   font-size: 0.9375rem;
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
 }
@@ -169,7 +169,7 @@
   border-bottom: 1px solid var(--hair);
 }
 .near th {
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ink-2);
 }
 .near td {
@@ -229,7 +229,7 @@
   gap: 12px;
   font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 .chartUnit {

@@ -19,7 +19,7 @@
   align-items: center;
   min-height: 44px;
   width: fit-content;
-  font-weight: 560;
+  font-weight: 600;
   color: var(--signal-ink);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--signal-ink) 35%, transparent);

@@ -1,13 +1,14 @@
+@import "../styles/tokens.css";
+
 /* ------------------------------------------------------------------
-   inrange design tokens: In range (client's choice, Nov 2026)
-   The guidelines' ink and paper, and one light green, the colour a
-   reading takes when it is in range. Three swatches: a near-black
-   ground, white, and the green, which appears only where something is
-   live or asks to be pressed (the arrow well of every action). Depth
-   comes from tonal steps and hairlines, never from heavy shadow.
+   inrange, brand kit v2 (Nov 2026): mostly sage and white, ink for type and dark cards, green only
+   when it matters (about 3% of a page). The shared tokens (colour, type, radius, motion) are generated
+   from brand/tokens.json into src/styles/tokens.css; this block keeps only what the public site adds:
+   the ink ramp for dark cards, chart aliases and layout values.
 ------------------------------------------------------------------- */
 
 :root {
+  /* ink, as a ramp for dark cards and the film's ground (kit: ink is about 14% of a page) */
   --slate-950: #0a0b0a;
   --slate-900: #0e0f0e;
   --slate-850: #121312;
@@ -15,102 +16,52 @@
   --slate-700: #232523;
   --slate-600: #393c39;
 
-  /* the signal: light on carbon; its ink and wash are for paper */
-  --signal: #c3ecb2;
-  --signal-soft: #dcf5d0;
-  --signal-ink: #111111;
-  --signal-wash: #ebf7e4;
-  /* glacier white: the light action's finish, cool and faintly blue at its foot */
-  --glacier-hi: #d6f4c8;
-  --glacier: #bde8aa;
-  /* one muted alert, only for readings that need action now */
-  --alert: #b4442b;
+  /* the main button is flat green (kit); these old names point at it */
+  --glacier-hi: var(--signal);
+  --glacier: var(--signal);
+  --alert: var(--status-high);
 
-  /* data colours (call, 16 Nov 2026: "make the graphs a bit colourful", the site read as black and
-     white). Only for charts, scales and their keys, never for text, buttons or the wordmark. On
-     paper each is at least 3.5:1 against --bg (non-text 3:1); the -d set is for dark surfaces.
-     low: below a range; ok: in range; high: above a range; strong: a second series beside ok. */
-  --data-low: #4f7699;
-  --data-ok: #2e8549;
-  --data-high: #b8700c;
-  --data-strong: #c4452f;
-  --data-low-d: #a9c4de;
+  /* process charts (kit: a black line, a pale green band, green only where something is in range).
+     Readings against a range (BMI, lab results) use --status-* directly; those colours are for
+     reports only, never decoration. */
+  --data-low: var(--ink);
+  --data-ok: var(--status-ok);
+  --data-high: var(--ink-3);
+  --data-strong: var(--ink);
+  --data-low-d: var(--on-dark);
   --data-ok-d: var(--signal);
-  --data-high-d: #f2c06b;
-  --data-strong-d: #f09a84;
+  --data-high-d: var(--on-dark-2);
+  --data-strong-d: var(--on-dark);
+  /* status on dark surfaces */
+  --status-ok-d: var(--signal);
+  --status-border-d: #f2c06b;
+  --status-high-d: #f09a84;
 
-  --bg: #f4f4f2;
-  --bg-2: #e9e9e5;
-  --paper: #ffffff;
-  --ink: #111111;
-  --ink-2: #474845;
-  --ink-3: #63655f;
-  --hair: #e3e3de;
-  --hair-2: #d1d2cb;
-
-  --on-dark: #f4f5f2;
-  --on-dark-2: rgb(244 245 242 / 0.76);
-  --on-dark-3: rgb(244 245 242 / 0.64);
-  --hair-dark: rgb(255 255 255 / 0.13);
-  /* the soft second phrase of a heading on carbon */
-  --head-soft-dark: #c3ecb2;
-
-  /* carbon weave: a 2x2 twill of light and shade, 8px, under 3% contrast, so it reads as a matte
-     material up close and as flat black from a step away. Paint it under any large dark surface. */
   --carbon: none;
-  /* the light that falls across a matte surface from the top left */
   --sheen: radial-gradient(
     120% 90% at 18% 0%,
     rgb(255 255 255 / 0.055),
     transparent 62%
   );
 
-  --font-display: "Jost", "Futura", "Century Gothic", system-ui, sans-serif;
-  /* inrange guidelines v1.1: Jost everywhere, body in Regular 400 */
-  --font-text: var(--font-display);
-
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
-
-  /* never less than the notch or rounded corner on a phone held sideways */
-  --gutter: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
   --max: 1280px;
-  --r-surface: 16px;
-  --r-media: 14px;
   --section: clamp(88px, 3.2rem + 5.4vw, 136px);
-
   --nav-h: 60px;
 
   /* app chrome: the frosted bar over the page, and the faint wash of a hovered control */
-  --chrome-bg: rgb(244 244 242 / 0.86);
+  --chrome-bg: rgb(225 231 227 / 0.86);
   --hover-wash: rgb(17 17 17 / 0.05);
 
-  /* the inset of every app surface (cards, plates, panels): 20 on phones, 28 on laptops */
-  --card-pad: 20px;
   --field-line: 0.62 0.68 0.63;
-  --field-signal: 0.77 0.93 0.7;
+  --field-signal: 0.24 0.82 0.5;
 
-  /* the hero (v2, Nov 2026): fluted glass beside a film of everyday moments (Hero.module.css, HeroVideo) */
+  /* the hero's film ground */
   --glass-ground: #0b0c0b;
   --glass-foot: 10 11 10;
 }
 
-@media (min-width: 768px) {
-  :root {
-    --gutter: max(40px, env(safe-area-inset-left), env(safe-area-inset-right));
-    --r-surface: 20px;
-  }
-}
-@media (min-width: 1024px) {
-  :root {
-    --card-pad: 28px;
-  }
-}
 @media (min-width: 1200px) {
   :root {
-    --gutter: max(64px, env(safe-area-inset-left), env(safe-area-inset-right));
     --nav-h: 68px;
   }
 }
@@ -138,6 +89,7 @@ html.lenis body {
 }
 
 body {
+  counter-reset: chapter;
   margin: 0;
   background: var(--bg);
   color: var(--ink);
@@ -237,36 +189,69 @@ html {
   position: relative;
 }
 
+/* kit v2: ink appears as dark cards on sage, never a full-bleed band. A dark section sits inset from the
+   page edge with the card radius, so the page around it stays sage. */
+.inkcard {
+  margin-inline: var(--ink-inset);
+  border-radius: var(--r-surface);
+  overflow: clip;
+}
+:root {
+  --ink-inset: clamp(8px, 1.4vw, 20px);
+}
+
 /* ------------------------------------------------------------------
    Type
 ------------------------------------------------------------------- */
 
 .display {
   font-family: var(--font-display);
-  font-weight: 500;
-  font-size: clamp(2.55rem, 1.35rem + 4.6vw, 5.1rem);
-  line-height: 1.02;
-  letter-spacing: -0.024em;
+  font-weight: var(--fw-cover);
+  /* kit cover headline: 70px */
+  font-size: clamp(2.5rem, 1.45rem + 4.1vw, 4.375rem);
+  line-height: var(--lh-cover);
+  letter-spacing: var(--ls-cover);
   text-wrap: balance;
 }
 
 .h2 {
   font-family: var(--font-display);
-  font-weight: 500;
-  /* the floor lets a two-phrase heading break only at its phrase boundary on a 360px phone */
-  font-size: clamp(1.9rem, 1.35rem + 2.7vw, 3.6rem);
-  line-height: 1.04;
-  letter-spacing: -0.02em;
+  font-weight: var(--fw-section);
+  /* kit section headline: 48px; the floor lets a two-phrase heading break only at its phrase boundary on a 360px phone */
+  font-size: clamp(1.85rem, 1.42rem + 1.9vw, 3rem);
+  line-height: var(--lh-section);
+  letter-spacing: var(--ls-section);
   text-wrap: balance;
+}
+
+/* kit headlines: lowercase, two-tone (ink, then soft grey), bold, tight. Only the section headlines
+   (Mask) are lowercased by style; page titles that carry acronyms (BMI, HbA1c) keep their case. */
+[data-reveal="mask"]:is(.display, .h2, .h1):not(.keepcase) {
+  text-transform: lowercase;
 }
 
 .h3 {
   text-wrap: balance;
   font-family: var(--font-display);
-  font-weight: 520;
-  font-size: clamp(1.2rem, 1.08rem + 0.45vw, 1.45rem);
-  line-height: 1.2;
-  letter-spacing: -0.008em;
+  font-weight: var(--fw-card-title);
+  /* kit card title: 21px */
+  font-size: clamp(1.15rem, 1.06rem + 0.35vw, 1.3125rem);
+  line-height: var(--lh-card-title);
+  letter-spacing: var(--ls-card-title);
+}
+
+/* kit labels: tiny bold capitals, +13% tracking, for labels and statuses only */
+.label {
+  font-family: var(--font-text);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-label);
+  letter-spacing: var(--ls-label);
+  line-height: var(--lh-label);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.label--green {
+  color: var(--green-text);
 }
 
 .lede {
@@ -307,27 +292,31 @@ html {
 }
 
 /* ------------------------------------------------------------------
-   Buttons: pill with a nested icon well
+   Buttons (kit v2): the main button is a green pill with dark green, lowercase text; one per piece.
+   The arrow keeps its place at the end, drawn in the label's colour. Secondary actions are white
+   pills on sage (ghost), or outlined on ink (ghost-dark).
 ------------------------------------------------------------------- */
 
 .btn {
-  --btn-bg: var(--slate-900);
-  --btn-fg: var(--on-dark);
-  --well-bg: var(--signal);
-  --well-fg: var(--ink);
+  --btn-bg: var(--signal);
+  --btn-fg: var(--signal-ink);
+  --well-bg: transparent;
+  --well-fg: currentColor;
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  gap: 8px;
   min-height: 52px;
-  padding: 6px 6px 6px 22px;
+  padding: 6px 14px 6px 24px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--btn-bg);
   color: var(--btn-fg);
   font-family: var(--font-text);
-  font-weight: 560;
-  font-size: 0.975rem;
-  letter-spacing: -0.005em;
+  font-weight: 650;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  text-transform: lowercase;
   line-height: 1;
   white-space: nowrap;
   /* a button is never wider than the box it sits in, so a long label cannot push the page sideways */
@@ -336,7 +325,8 @@ html {
   cursor: pointer;
   transition:
     transform 160ms var(--ease-out),
-    background-color 240ms var(--ease-out);
+    background-color 240ms var(--ease-out),
+    box-shadow 240ms var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 .btn:active {
@@ -345,63 +335,49 @@ html {
 .btn .well {
   display: grid;
   place-items: center;
-  width: 40px;
+  width: 32px;
   height: 40px;
-  border-radius: 999px;
   background: var(--well-bg);
   color: var(--well-fg);
   transition: transform 320ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .btn:hover .well {
-    transform: translateX(3px) rotate(-45deg);
+    transform: translateX(3px);
   }
   .btn:hover {
-    --btn-bg: var(--slate-800);
+    --btn-bg: #36c474;
   }
 }
 
-/* the light action on carbon, in glacier white: a cool white that catches light along its top edge,
-   with a hairline inner highlight and a soft fall of shadow, so it reads as a polished object. Solid,
-   never see-through: the label keeps full contrast over the contour field. */
+/* the same main button wherever it sits, light ground or ink */
 .btn--signal {
-  --btn-bg: linear-gradient(180deg, var(--glacier-hi) 0%, var(--glacier) 100%);
-  --btn-fg: var(--slate-950);
-  /* the one accent sits in the arrow well of every action; the pill itself stays ground or white */
-  --well-bg: var(--signal);
-  --well-fg: var(--ink);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.4),
-    0 10px 28px -14px rgb(0 0 0 / 0.5);
-  transition:
-    transform 160ms var(--ease-out),
-    box-shadow 240ms var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .btn--signal:hover {
-    --btn-bg: linear-gradient(180deg, #ffffff 0%, var(--glacier-hi) 100%);
-  }
+  --btn-bg: var(--signal);
+  --btn-fg: var(--signal-ink);
 }
 
+/* secondary: a white pill with a hairline, so it holds its shape on sage and on white cards alike.
+   Sentence case: only the one main button speaks in the kit's lowercase. */
 .btn--ghost {
-  --btn-bg: transparent;
+  --btn-bg: var(--paper);
   --btn-fg: var(--ink);
-  padding: 6px 20px;
+  padding: 6px 22px;
+  text-transform: none;
+  font-weight: 600;
   box-shadow: inset 0 0 0 1px var(--hair-2);
-  transition:
-    transform 160ms var(--ease-out),
-    box-shadow 240ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .btn--ghost:hover {
-    --btn-bg: transparent;
+    --btn-bg: var(--paper);
     box-shadow: inset 0 0 0 1px var(--ink-3);
   }
 }
 .btn--ghost-dark {
   --btn-bg: transparent;
   --btn-fg: var(--on-dark);
-  padding: 6px 20px;
+  padding: 6px 22px;
+  text-transform: none;
+  font-weight: 600;
   box-shadow: inset 0 0 0 1px rgb(236 237 239 / 0.28);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -417,10 +393,10 @@ html {
 
 /* The padding gives descenders (g, y, p) room inside the clip on every
    engine; Safari ignores overflow-clip-margin, so it cannot be relied on. */
-/* two-tone headings: the payoff line in the brand's deep teal (a pale teal-grey on dark sections,
-   which set --head-soft). A solid tone, never a gradient; the words stay the loudest thing. */
+/* two-tone headings (kit): the first line in ink, the second in soft grey (dark sections set
+   --head-soft to the light grey). A solid tone, never a gradient. */
 .soft {
-  color: var(--head-soft, var(--slate-600));
+  color: var(--head-soft);
 }
 
 .js [data-reveal="mask"] .ln {
@@ -574,7 +550,7 @@ html {
   border-radius: 999px;
   background: var(--signal);
   color: var(--slate-950);
-  font-weight: 560;
+  font-weight: 600;
   text-decoration: none;
   transform: translateY(-160%);
   transition: transform 200ms var(--ease-out);
@@ -626,36 +602,53 @@ html {
    a label, apart from the pill controls. Never uppercase, never a dot.
 ------------------------------------------------------------------- */
 .tag {
+  /* kit chapter pill: a black pill, the chapter number in a white circle, a lowercase name. Numbers
+     count the page's chapters in order (counter on body), so they never go stale when sections move. */
+  counter-increment: chapter;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   width: fit-content;
-  height: 28px;
-  padding: 0 11px 0 10px;
-  border-radius: 7px;
-  background: rgb(25 26 28 / 0.065);
-  box-shadow: inset 0 0 0 1px rgb(25 26 28 / 0.08);
-  color: var(--slate-800);
+  height: 32px;
+  padding: 0 14px 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--paper);
   font-family: var(--font-text);
-  font-size: 0.8125rem;
-  font-weight: 580;
-  letter-spacing: -0.002em;
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  text-transform: lowercase;
   line-height: 1;
   white-space: nowrap;
   /* every tag sits 24px above its heading, whatever gap its stack uses */
   margin-bottom: calc(24px - var(--stack-gap, 18px));
 }
+.tag::before {
+  content: counter(chapter, decimal-leading-zero);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
 .tag svg {
-  flex: none;
-  color: var(--signal-ink);
+  display: none;
 }
-.tag--dark {
-  background: rgb(236 237 239 / 0.07);
-  box-shadow: inset 0 0 0 1px rgb(236 237 239 / 0.1);
-  color: var(--on-dark);
+/* on an ink card the pill inverts: white pill, ink number */
+:is(.inkcard, [data-dark]) .tag--dark {
+  background: var(--paper);
+  color: var(--ink);
 }
-.tag--dark svg {
-  color: var(--signal);
+:is(.inkcard, [data-dark]) .tag--dark::before {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 /* ------------------------------------------------------------------
@@ -707,68 +700,41 @@ html {
 }
 
 /* ------------------------------------------------------------------
-   The logo sting (inrange brand guidelines v1.1, "inrange-sting-animated"):
-   the letters fade in, the dot rises out of the stem of the i into its
-   place on the shared line with a small overshoot, then the plus pops in.
-   Distances are in the wordmark's own units (font size 1000): the dot's
-   centre sits 620 above the baseline; at +400 it is hidden inside the stem.
+   The logo sting (brand kit v2): the word fades in, then the plus settles into place. A normal i:
+   the kit forbids raising or moving the i's dot, so nothing about the dot animates.
 ------------------------------------------------------------------- */
 @keyframes word-in {
   from {
     opacity: 0;
   }
 }
-@keyframes dot-rise {
-  0%,
-  30% {
-    transform: translateY(400px);
-  }
-  72% {
-    transform: translateY(-48px);
-  }
-  86% {
-    transform: translateY(9px);
-  }
-  100% {
-    transform: none;
-  }
-}
-@keyframes plus-pop {
-  0% {
-    transform: scale(0);
-  }
-  60% {
-    transform: scale(1.18);
-  }
-  100% {
-    transform: none;
+@keyframes plus-settle {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
   }
 }
 .sting-word {
-  animation: word-in 520ms var(--ease-out) 350ms both;
-}
-.sting {
-  animation: dot-rise 1300ms cubic-bezier(0.25, 0.6, 0.2, 1) 350ms both;
+  animation: word-in 520ms var(--ease-out) 300ms both;
 }
 .sting-plus {
   transform-box: fill-box;
   transform-origin: center;
-  animation: plus-pop 480ms var(--ease-out) 1350ms both;
+  animation: plus-settle 420ms var(--ease-out) 760ms both;
 }
-.js [data-reveal] :is(.sting, .sting-word, .sting-plus) {
+.js [data-reveal] :is(.sting-word, .sting-plus) {
   animation-play-state: paused;
 }
-.js [data-reveal].in :is(.sting, .sting-word, .sting-plus) {
+.js [data-reveal].in :is(.sting-word, .sting-plus) {
   animation-play-state: running;
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.sting, .sting-word, .sting-plus) {
+  :is(.sting-word, .sting-plus) {
     animation: none;
   }
 }
 
-/* on carbon surfaces the focus ring turns light so it stays visible (WCAG 1.4.11) */
-#top :focus-visible,
+/* on ink surfaces the focus ring turns light so it stays visible (WCAG 1.4.11) */
 #foot :focus-visible,
 body > header :focus-visible,
 #menu :focus-visible,
@@ -830,7 +796,7 @@ select {
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 0.75rem;
-  font-weight: 520;
+  font-weight: 650;
   letter-spacing: 0;
   line-height: 1;
   pointer-events: none;

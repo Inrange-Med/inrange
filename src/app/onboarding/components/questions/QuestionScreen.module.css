@@ -3,7 +3,7 @@
 /* the return-visit note in the status line: the signal colour, briefly */
 .back {
   color: var(--signal-ink);
-  font-weight: 560;
+  font-weight: 600;
   animation: fade 400ms var(--ease-out) both;
 }
 @keyframes fade {

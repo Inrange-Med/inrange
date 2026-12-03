@@ -50,7 +50,7 @@
   background: none;
   font-family: var(--font-display);
   font-size: 3rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.03em;
   text-align: center;
   color: var(--ink);
@@ -76,7 +76,7 @@
   border-radius: 999px;
   background: var(--bg-2);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-2);
 }
 .lastChip strong {

@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
 import Motion from "../Motion";
-import ContourField from "../ContourField";
 import BasicsPlate from "./BasicsPlate";
 import Nav from "../Nav";
 import Footer from "../Footer";
@@ -85,8 +84,7 @@ export default function ProgrammeView({ programme }: { programme: Programme }) {
       <Nav home={false} />
       <main id="main" className={p.page} data-no-dock={live ? undefined : true}>
         {/* the person and the answer on the brand's dark ground, under the moving isolines, as on the homepage */}
-        <div className={v.heroBand} data-dark>
-        <ContourField className={v.field} density={10} lineAlpha={0.12} signalAlpha={0.35} seed={programme.key.length * 7} interactive={false} />
+        <div className={v.heroBand}>
         <header className={`wrap ${v.hero}`}>
           {/* the title on one line across the page; the answer and the person beneath it */}
           <div className={v.heroHead}>

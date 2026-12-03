@@ -1,16 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Jost } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { SITE } from "@/components/landing/tools/catalog";
 import MetaPixel from "@/components/landing/MetaPixel";
 
 /* The root layout for every page, public and signed in.
-   Jost, everywhere (inrange brand guidelines v1.1): headings in Medium 500,
-   body in Regular 400. The wordmark is outlined from Jost Medium. */
-const display = Jost({
-  variable: "--font-display",
-  subsets: ["latin", "latin-ext"],
-  weight: "variable",
+   Brand kit v2 (Nov 2026): Pretendard for everything, Jost only inside the logo (outlined, never
+   loaded). The file is Pretendard 1.3.9 cut to Latin and the rupee sign, renamed "Inrange Text" as
+   the SIL OFL asks of modified copies (brand/fonts/OFL.txt). One variable file, 60 KB. */
+const text = localFont({
+  src: "../../brand/fonts/InrangeText-Variable.woff2",
+  variable: "--font-file",
+  weight: "45 930",
+  display: "swap",
+  fallback: ["-apple-system", "Segoe UI", "Roboto", "system-ui", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -32,7 +35,7 @@ export const viewport: Viewport = {
   // iOS Safari draws edge to edge; opting in makes env(safe-area-inset-*) real,
   // so the floating nav and action dock can keep clear of the system UI
   viewportFit: "cover",
-  themeColor: "#0a0b0a",
+  themeColor: "#E1E7E3",
   colorScheme: "light",
 };
 
@@ -42,7 +45,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en-IN" className={display.variable} suppressHydrationWarning>
+    <html lang="en-IN" className={text.variable} suppressHydrationWarning>
       <head>
         {/* Reveal states must exist before first paint, or content flashes and then hides. */}
         <script
