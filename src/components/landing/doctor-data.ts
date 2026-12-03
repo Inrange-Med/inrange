@@ -38,6 +38,15 @@ export const DOCTORS: Doctor[] = [
   { name: "Dr. Arunim Purkayastha", degrees: "MBBS, MD (General Medicine), MACP", years: "11+", photo: "/img/doc-arunim-purkayastha-v2.jpg" },
   { name: "Dr. Barun Kumar", degrees: "MBBS, DNB", years: "14", photo: "/img/doc-barun-kumar-v2.jpg" },
   { name: "Dr. Imran Ahmad Khan", degrees: "MBBS, MD (General Medicine)", photo: "/img/doc-imran-ahmad-khan-v3.jpg" },
+  // added 3 Dec 2026 (client): MD Medicine, so she can prescribe; the first doctor whose registration we hold
+  {
+    name: "Dr. Snigdha Sehgal",
+    degrees: "MBBS, MD (Medicine)",
+    years: "4",
+    council: "Maharashtra Medical Council",
+    reg: "2022/06/2939",
+    photo: "/img/doc-snigdha-sehgal-v1.jpg",
+  },
 ];
 
 /** Every doctor on the care team is listed. */

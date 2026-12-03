@@ -73,6 +73,11 @@ export default function DoctorBench({ doctors, plain = false, grid = false }: { 
   };
 
 
+  // a card shows a line only when every doctor in the row has it (client, 19 Oct 2026: "only the information that
+  // is common"), so one doctor's registration never leaves an empty band under all the others
+  const showReg = doctors.every((d) => d.reg);
+  const showLang = doctors.every((d) => d.languages);
+
   return (
     <div className={s.bench} data-count={Math.min(doctors.length, 4)} data-grid={grid || undefined}>
       <div className={s.benchHead}>
@@ -112,9 +117,9 @@ export default function DoctorBench({ doctors, plain = false, grid = false }: { 
                   <h4 className={s.dname}>{d.name}</h4>
                   <p className={s.degrees}>{d.degrees}</p>
                   {d.specialty && <p className={s.spec}>{d.specialty}</p>}
-                  {(d.reg || d.languages) && (
+                  {((showReg && d.reg) || (showLang && d.languages)) && (
                     <dl className={s.meta}>
-                      {d.reg && (
+                      {showReg && d.reg && (
                         <div>
                           <dt>Registration</dt>
                           <dd>
@@ -122,7 +127,7 @@ export default function DoctorBench({ doctors, plain = false, grid = false }: { 
                           </dd>
                         </div>
                       )}
-                      {d.languages && (
+                      {showLang && d.languages && (
                         <div>
                           <dt>Consults in</dt>
                           <dd>{d.languages}</dd>
