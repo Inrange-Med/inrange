@@ -66,6 +66,8 @@ export function DeviceCheck({
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState(false);
   const [cameraError, setCameraError] = useState(false);
+  // "Camera works" only once the camera has really started (onCameraReady), never before or after a failure
+  const [cameraReady, setCameraReady] = useState(false);
 
   const known = combine(camera, mic);
   const state: PermissionState = asking ? "asking" : known === "unknown" && refused ? "denied" : known;
@@ -99,7 +101,11 @@ export function DeviceCheck({
               facing="front"
               mute
               accessibilityLabel={`Your camera. This is what ${seenBy} will see.`}
-              onMountError={() => setCameraError(true)}
+              onMountError={() => {
+                setCameraReady(false);
+                setCameraError(true);
+              }}
+              onCameraReady={() => setCameraReady(true)}
             />
           ) : (
             <View style={[styles.video, styles.center]}>
@@ -110,7 +116,13 @@ export function DeviceCheck({
           )}
         </View>
         {cameraError ? <Button kind="ghost" label="Try again" onPress={() => setCameraError(false)} /> : null}
-        <Text variant="bodyStrong" tone="green">{`Camera works. This is what ${seenBy} will see.`}</Text>
+        {cameraReady && !cameraError ? (
+          <Text variant="bodyStrong" tone="green">{`Camera works. This is what ${seenBy} will see.`}</Text>
+        ) : cameraError ? (
+          <Text variant="bodyStrong">{`You can still join: ${seenBy} will hear you, and your camera may start once the call does.`}</Text>
+        ) : (
+          <Text variant="small" tone="ink3">Starting the camera.</Text>
+        )}
         <Text variant="small">Microphone allowed. Nothing is recorded, and both turn off when you join or close this.</Text>
         <Text variant="small" tone="ink3">Sit facing a window or a lamp, with your phone at eye level. Earphones help in a busy house.</Text>
       </View>

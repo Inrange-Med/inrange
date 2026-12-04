@@ -1,3 +1,4 @@
+import { Children } from "react";
 import { Text as RNText, type TextProps } from "react-native";
 import { color, type } from "./theme";
 
@@ -26,12 +27,16 @@ export function Text({
   ...rest
 }: TextProps & { variant?: Variant; tone?: Tone }) {
   const t = tone ?? (variant === "label" ? "ink3" : variant === "body" || variant === "small" ? "ink2" : "ink");
+  // labels are capitalised in code, never with textTransform: Android measures text before the transform,
+  // and wider capitals then get clipped (the same bug cut "join now" to "join")
+  const children =
+    variant === "label"
+      ? Children.map(rest.children, (child) => (typeof child === "string" ? child.toUpperCase() : child))
+      : rest.children;
   return (
-    <RNText
-      maxFontSizeMultiplier={1.6}
-      {...rest}
-      style={[type[variant], { color: tones[t] }, variant === "label" && { textTransform: "uppercase" }, style]}
-    />
+    <RNText maxFontSizeMultiplier={1.6} {...rest} style={[type[variant], { color: tones[t] }, style]}>
+      {children}
+    </RNText>
   );
 }
 

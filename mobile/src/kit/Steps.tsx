@@ -21,7 +21,15 @@ export function Steps({ steps, current, label }: { steps: Step[]; current: numbe
         return (
           <View key={step.label} style={styles.step}>
             <View style={[styles.bar, state === "done" && styles.done, state === "now" && styles.now]} />
-            <Text variant="small" tone={state === "later" ? "ink3" : "ink"} style={[styles.label, state === "now" && styles.nowLabel]}>
+            {/* one line, never broken mid-word ("Measureme / nts" on a 360 dp phone): it shrinks a little instead */}
+            <Text
+              variant="small"
+              tone={state === "later" ? "ink3" : "ink"}
+              style={[styles.label, state === "now" && styles.nowLabel]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
               {step.label}
             </Text>
             {step.when ? <Text variant="small" tone="ink3" style={styles.label}>{step.when}</Text> : null}

@@ -61,10 +61,11 @@ export function Button({
           style={{
             color: (kind === "main" || kind === "danger") && off && !busy ? color.ink3 : fg,
             fontFamily: font.semibold,
-            textTransform: kind === "main" ? "lowercase" : "none",
           }}
         >
-          {label}
+          {/* lowercased here, never with textTransform: Android measures the text before the transform and
+              clips it ("join now" showed as "join", found on the emulator, 4 Dec 2026) */}
+          {kind === "main" ? label.toLowerCase() : label}
         </Text>
       </View>
     </Pressable>

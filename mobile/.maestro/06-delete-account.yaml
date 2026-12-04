@@ -1,0 +1,35 @@
+appId: com.inrangemed.app
+name: Deleting the account signs out for good, and the number starts afresh (uses the DELETE_ME patient)
+---
+- runFlow: _sign-in.yaml
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Delete account"
+- tapOn: "Delete account"
+- tapOn: "Type DELETE to confirm"
+- inputText: "DELETE"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Delete my account"
+- tapOn: "Delete my account"
+- extendedWaitUntil:
+    visible: "Your account is deleted"
+    timeout: 20000
+- tapOn: "OK"
+- extendedWaitUntil:
+    visible:
+      id: "send-code"
+    timeout: 20000
+- tapOn: "Mobile number, ten digits"
+- inputText: ${MOBILE}
+- tapOn:
+    id: "send-code"
+- extendedWaitUntil:
+    visible: "Enter the code"
+    timeout: 20000
+- inputText: ${CODE}
+# a deleted account never comes back: the same number is a new patient, so onboarding opens
+- extendedWaitUntil:
+    notVisible: "Hi Farhan"
+    timeout: 20000
+- assertNotVisible: "Home"

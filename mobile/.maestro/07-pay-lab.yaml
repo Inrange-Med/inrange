@@ -1,0 +1,9 @@
+appId: com.inrangemed.app
+name: Pay for a held blood test from Home (uses LAB_UNPAID; payments are in mock mode locally)
+---
+- runFlow: _sign-in.yaml
+- tapOn: "pay ₹1,799"
+- extendedWaitUntil:
+    visible: "(?i).*(paid|payment received|receipt|thank).*"
+    timeout: 45000
+- takeScreenshot: pay-result

@@ -1,0 +1,13 @@
+appId: com.inrangemed.app
+name: Join an open video call from Home (uses CALL_OPEN; 100ms is in mock mode locally)
+---
+- runFlow: _sign-in.yaml
+- tapOn: "join video call"
+- extendedWaitUntil:
+    visible: "(?i).*(camera works|join).*"
+    timeout: 20000
+- takeScreenshot: call-prejoin
+- tapOn:
+    id: "join-call"
+- waitForAnimationToEnd:
+    timeout: 15000

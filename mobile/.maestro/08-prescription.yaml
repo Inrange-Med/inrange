@@ -1,0 +1,13 @@
+appId: com.inrangemed.app
+name: Open a prescription PDF from Home (uses PRESCRIPTION_SENT)
+---
+- runFlow: _sign-in.yaml
+- tapOn: "view prescription"
+- extendedWaitUntil:
+    visible: "(?i).*prescription.*"
+    timeout: 20000
+- tapOn:
+    text: "(?i)view prescription|open|view"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 8000

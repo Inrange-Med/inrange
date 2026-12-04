@@ -1,13 +1,18 @@
 appId: com.inrangemed.app
-name: Delete account is two taps from Profile and needs DELETE typed
+name: Delete account is two taps from Profile and stays disabled until DELETE is typed
 ---
 - runFlow: _sign-in.yaml
 - tapOn: "Profile"
 - scrollUntilVisible:
     element: "Delete account"
 - tapOn: "Delete account"
-- assertVisible: "Type DELETE to confirm"
+- assertVisible: "Delete your account"
+- assertVisible:
+    text: "Delete my account"
+    enabled: false
 - tapOn: "Type DELETE to confirm"
 - inputText: "delete please"
-- assertVisible: "Delete account"
+- assertVisible:
+    text: "Delete my account"
+    enabled: false
 - back

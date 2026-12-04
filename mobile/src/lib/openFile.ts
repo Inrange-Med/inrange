@@ -1,12 +1,14 @@
 /**
  * Opens a stored file (prescription PDF, lab report, uploaded report) the native way: it is downloaded
  * through the signed-in API into the app's private cache (apiDownload), handed to the system viewer
- * (iOS Quick Look and share sheet; on Android a PDF or image viewer), and deleted from the cache once
+ * (iOS Quick Look and share sheet; on Android the phone's PDF or image viewer, else the share sheet), and deleted from the cache once
  * the viewer closes, so no health record stays on the phone. The web does the same with a Blob in a tab.
  */
 
 import { File, Paths } from "expo-file-system";
+import * as IntentLauncher from "expo-intent-launcher";
 import * as Sharing from "expo-sharing";
+import { Platform } from "react-native";
 import { apiDownload } from "@/lib/http/apiClient";
 
 const KINDS = {
@@ -48,6 +50,20 @@ export async function openStoredFile(path: string, name: string, title: string) 
     if (target.exists) target.delete();
     file.rename(finalName);
     file = new File(Paths.cache, finalName);
+    if (Platform.OS === "android") {
+      // Android: open it in the phone's own viewer (the share sheet alone offers no way to read it);
+      // a phone with no PDF or image viewer still gets the share sheet
+      try {
+        await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+          data: file.contentUri,
+          type: kind.mimeType,
+          flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+        });
+        return;
+      } catch {
+        // no viewer installed: fall through to share
+      }
+    }
     await Sharing.shareAsync(file.uri, { mimeType: kind.mimeType, UTI: kind.UTI, dialogTitle: title });
   } finally {
     try {
