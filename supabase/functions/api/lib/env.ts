@@ -55,6 +55,8 @@ export const env = {
   whatsappVerifyToken: get("WHATSAPP_VERIFY_TOKEN"),
   /** the WhatsApp Business Account that owns the templates (POST /admin/whatsapp/templates/sync) */
   whatsappBusinessAccountId: get("WHATSAPP_BUSINESS_ACCOUNT_ID"),
+  /** Claude reads the values off a lab report for the range report (lib/labRead.ts); unset, they are typed in */
+  anthropicApiKey: get("ANTHROPIC_API_KEY"),
   /** POST /api/jobs/tick needs it in x-jobs-secret (Supabase cron sends it); unset, the tick refuses */
   jobsSecret: get("JOBS_SECRET"),
 };

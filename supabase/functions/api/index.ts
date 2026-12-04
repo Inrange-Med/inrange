@@ -24,6 +24,7 @@ import { salesRoutes } from "./routes/sales.ts";
 import { coachRoutes } from "./routes/coach.ts";
 import { adminSalesRoutes } from "./routes/adminSales.ts";
 import { adminLabRoutes } from "./routes/adminLabs.ts";
+import { rangeReportRoutes } from "./routes/rangeReport.ts";
 import { captureLead } from "./lib/leads.ts";
 
 // A database socket closing after a response can raise an error nobody awaits; in Deno that kills the
@@ -102,6 +103,7 @@ app.route("/api", salesRoutes);
 app.route("/api", coachRoutes);
 app.route("/api", adminSalesRoutes);
 app.route("/api", adminLabRoutes);
+app.route("/api", rangeReportRoutes);
 
 app.notFound((c) => c.json({ success: false, message: "This feature is not available yet." }, 404));
 app.onError((err, c) => {

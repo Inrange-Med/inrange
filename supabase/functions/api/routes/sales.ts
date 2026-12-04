@@ -53,9 +53,9 @@ const GLP1 = "tirzepatide|semaglutide|dulaglutide|liraglutide|mounjaro|wegovy|oz
 
 type Seller = { id: number; full_name: string };
 /** Who is asking: a salesperson (`s`, their own leads), or an admin (`all`). */
-type Ctx = { me: AuthUser; s: Seller | null; all: boolean };
+export type Ctx = { me: AuthUser; s: Seller | null; all: boolean };
 
-async function seller(c: Context): Promise<Ctx> {
+export async function seller(c: Context): Promise<Ctx> {
   const me = await requireUser(c, "SALES");
   if (me.role === "ADMIN") return { me, s: null, all: true };
   const [s] = await sql`select id, full_name from salespeople where user_id = ${me.id} and active`;
@@ -65,7 +65,7 @@ async function seller(c: Context): Promise<Ctx> {
 const mine = (x: Ctx) => (x.all ? sql`` : sql`and pp.salesperson_id = ${x.s!.id}`);
 
 /** One of my leads (any patient, for an admin), or a 404 that says nothing about anyone else's. */
-async function customer(x: Ctx, patientId: number) {
+export async function customer(x: Ctx, patientId: number) {
   const [p] = await sql`
     select pu.id, pu.mobile, ${name} as name, pp.salesperson_id
     from users pu left join patient_profiles pp on pp.user_id = pu.id

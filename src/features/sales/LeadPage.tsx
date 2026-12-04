@@ -11,7 +11,8 @@
     After a call the sheet's status (follow up with a day, no response, on hold, lost with a reason) and a
                  remark. Won is never chosen: a payment marks it
     Details      what the team's sheet tracks, all from the system
-  Never here: reports, lab values, the prescription itself or the doctor's notes. Opening the page is logged.
+  Range report a link to the form that makes it (features/range-report), once their report is in
+  Never here: the prescription itself or the doctor's notes. Opening the page is logged.
 */
 
 import { useEffect, useState } from "react";
@@ -188,6 +189,17 @@ function NanoPanel({
             >
               {busy ? "Making" : "Make payment link"}
             </button>
+            {/* the brochure, from the salesperson's own WhatsApp: the same file our number sends a lead who has not paid */}
+            <a
+              className={p.btnQuiet}
+              target="_blank"
+              rel="noreferrer"
+              href={`https://wa.me/91${lead.mobile}?text=${encodeURIComponent(
+                `Hi ${lead.name.split(" ")[0]}, here is what the range assessment at inrange covers: blood tests at home, a video consultation with a doctor and a call with your counsellor. ${typeof window === "undefined" ? "" : window.location.origin}/files/inrange-range-assessment.pdf`,
+              )}`}
+            >
+              Send the brochure
+            </a>
           </div>
         </div>
       )}
@@ -1025,6 +1037,28 @@ export default function LeadPage({
             data={data}
             onChanged={reload}
           />
+          {/* the report explains their blood test on the sales call, so it waits for the report */}
+          {["REPORT_IN", "CONSULT_BOOKED", "CONSULTED", "LINK_SENT"].includes(
+            lead.stage,
+          ) && (
+            <section className={surfaceStyles.panel} aria-labelledby="rr-h">
+              <h2 id="rr-h" className={surfaceStyles.h2}>
+                Range report
+              </h2>
+              <p className={surfaceStyles.muted}>
+                Their blood test explained, with the programme you recommend.
+                You check the values, then share it with them.
+              </p>
+              <div className={p.actions}>
+                <a
+                  className={p.btnQuiet}
+                  href={`${admin ? "/admin/medicine" : "/sales"}/leads/${lead.id}/range-report`}
+                >
+                  Make the range report
+                </a>
+              </div>
+            </section>
+          )}
           {/* the plan is sold after the consultation: before the Nano plan is paid there is nothing to send */}
           {lead.stage !== "NEW" && (
             <PlanPanel

@@ -9,6 +9,7 @@
  */
 
 import { useState } from "react";
+import Link from "next/link";
 import Card from "@/components/ui/Card";
 import ErrorNotice from "@/components/ui/ErrorNotice";
 import LabReportUpload from "@/components/ui/LabReportUpload";
@@ -17,6 +18,7 @@ import PageHead from "@/components/ui/PageHead";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useApiResource } from "@/hooks/useApiResource";
 import { getMyEligibility } from "@/services/eligibilityService";
+import { getMyRangeReport } from "@/services/rangeReportService";
 import { listMyReports, uploadReport } from "@/services/reportService";
 import type { NewReport } from "@/types/report";
 import layoutStyles from "@/components/ui/styles/PageLayout.module.css";
@@ -26,6 +28,8 @@ import styles from "../ReportsPage.module.css";
 export default function ReportsView() {
   const reports = useApiResource("my-reports", listMyReports);
   const eligibility = useApiResource("my-eligibility", getMyEligibility);
+  // the range report their counsellor shared: their blood test explained (features/range-report)
+  const rangeReport = useApiResource("my-range-report", getMyRangeReport);
   const toast = useToast();
   // a new key empties the upload form after a successful upload
   const [formKey, setFormKey] = useState(0);
@@ -94,6 +98,18 @@ export default function ReportsView() {
         sub="Your doctor reads these before your consultation."
       />
       <div className={styles.grid}>
+        {rangeReport.data && (
+          <Card title="Your range report">
+            <p className={styles.text}>
+              Your blood test results explained, with what comes next.
+            </p>
+            <p className={styles.text}>
+              <Link href={`/range-report/${rangeReport.data.id}`}>
+                Open your range report
+              </Link>
+            </p>
+          </Card>
+        )}
         {notApproved ? uploadCard : listCard}
         {notApproved ? listCard : uploadCard}
       </div>
