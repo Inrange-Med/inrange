@@ -15,6 +15,7 @@ import { Button, Card, Notice, Row, Screen, Skeleton, Text, space, useLoad, Bill
 import { rupees, wordsFor } from "@m/features/home/nextStepWords";
 import { appPathFor, isOutsideLink } from "@m/lib/links";
 import { useSession } from "@m/lib/useSession";
+import { useOnboardingGate } from "@m/lib/useOnboardingGate";
 
 const ROWS = [
   { href: "/prescriptions", label: "Prescriptions" },
@@ -24,6 +25,8 @@ const ROWS = [
 
 export default function Home() {
   const { user } = useSession();
+  // a patient who has not finished onboarding (consents included) goes back to it
+  const checkingOnboarding = useOnboardingGate();
   const step = useLoad(getNextStep);
   const { reload } = step;
 
@@ -38,7 +41,9 @@ export default function Home() {
 
   return (
     <Screen back={false} title={firstName ? `Hi ${firstName}` : "Hello"} onRefresh={reload} testID="home">
-      {step.error && !step.data ? (
+      {checkingOnboarding ? (
+        <Skeleton height={220} />
+      ) : step.error && !step.data ? (
         <Notice tone="error" title="Your next step did not load" body={step.error} action="Try again" onAction={reload} />
       ) : step.data ? (
         <NextStepCard step={step.data} onBack={reload} />

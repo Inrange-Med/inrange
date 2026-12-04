@@ -234,7 +234,13 @@ function OnboardingScreens({ status, config, prefilled }: { status: OnboardingSt
   const dock =
     step !== REPORT_STEP ? (
       <View style={{ gap: space.sm }}>
-        {/* looks quieter until the answer is complete, but a tap still says what is missing */}
+        {/* what is missing shows right above the button the patient just tapped, never below the fold
+            ("Tick the box to continue." was off screen on the consent step, found on the emulator) */}
+        {problem && !problem.field ? (
+          <Text variant="smallStrong" tone="high" style={{ textAlign: "center" }} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+            {problem.message}
+          </Text>
+        ) : null}
         <Button label={progress.busy ? "Saving" : "Continue"} busy={progress.busy} onPress={() => progress.submit()} testID="onboarding-continue" accessibilityHint={ready ? undefined : "Says what is still missing"} />
         <Text variant="small" tone="ink3" style={{ textAlign: "center" }} accessibilityLiveRegion="polite">
           {progress.welcomeBack ? (progress.welcomeLine ?? "Welcome back.") : "Private. Only your care team sees this."}
@@ -246,7 +252,6 @@ function OnboardingScreens({ status, config, prefilled }: { status: OnboardingSt
     <Screen key={screenKey} title={question} subtitle={why || undefined} onBack={canGoBack ? progress.back : undefined} back={false} right={exit} footer={dock}>
       {head}
       {answers[step]}
-      {problem && !problem.field ? <Notice tone="error" title={problem.message} /> : null}
     </Screen>
   );
 }

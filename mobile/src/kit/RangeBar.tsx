@@ -22,6 +22,7 @@ export function RangeBar({ name, value, unit, low, high, min, max }: { name: str
         <StatusPill label={status} tone={inRange ? "ok" : "high"} />
       </View>
       <View style={styles.track}>
+        <View style={styles.line} />
         <View style={[styles.band, { left: at(low), width: `${((Math.min(high, max) - Math.max(low, min)) / span) * 100}%` }]} />
         <View style={[styles.dot, { left: at(value), backgroundColor: inRange ? color.green : color.ink }]} />
       </View>
@@ -33,6 +34,8 @@ const styles = StyleSheet.create({
   row: { gap: 10, paddingVertical: 8 },
   head: { flexDirection: "row", alignItems: "center", gap: 12 },
   track: { height: 14, justifyContent: "center" },
+  // the kit's thin grey line the whole scale sits on
+  line: { position: "absolute", left: 0, right: 0, height: 2, borderRadius: 1, backgroundColor: color.hairCard },
   band: { position: "absolute", height: 8, borderRadius: 4, backgroundColor: color.greenWash },
   dot: { position: "absolute", width: 14, height: 14, marginLeft: -7, borderRadius: 7, borderWidth: 2, borderColor: color.paper },
 });

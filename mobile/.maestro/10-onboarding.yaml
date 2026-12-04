@@ -1,0 +1,29 @@
+appId: com.inrangemed.app
+name: Onboarding from a never-onboarded patient (uses NEW)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "(Home|Mobile number, ten digits)"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Home"
+    file: _sign-out.yaml
+- tapOn: "Mobile number, ten digits"
+- inputText: ${MOBILE}
+- tapOn:
+    id: "send-code"
+- extendedWaitUntil:
+    visible: "Enter the code"
+    timeout: 20000
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible: "What should we call you\\?"
+    timeout: 20000
+- tapOn: "First name"
+- inputText: "Kabir"
+- tapOn: "Email"
+- inputText: "kabir.test@example.com"
+- hideKeyboard
+- takeScreenshot: ob-1
