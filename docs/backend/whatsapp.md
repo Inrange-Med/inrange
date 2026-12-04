@@ -135,7 +135,7 @@ charges for these too.
   or PDF but no link is skipped ("No image or document for this message") rather than refused by Meta.
 - Meta fetches the link when it sends, keeps the file for 10 minutes per link, and needs it public over
   https. So `/files/*` and `/card/*` are public, but never indexed (`X-Robots-Tag: noindex, nofollow` from
-  `next.config.ts`, and a `Disallow` in `robots.ts`), and no page links to them. The brochure shows a price and
+  `next.config.ts`; no `Disallow` in `robots.ts`, so nothing can stop Meta fetching them), and no page links to them. The brochure shows a price and
   names a medicine class, which the public site must never do: it is only ever sent on WhatsApp.
 - **The cards** (`src/app/card/[kind]/[id]/route.tsx`, one route for both): a 1080 x 1350 PNG drawn with
   `ImageResponse` from `next/og`, after the client's counsellor card: the mist background, the outlined
