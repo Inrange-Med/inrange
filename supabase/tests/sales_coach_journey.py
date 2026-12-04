@@ -17,9 +17,11 @@ the test people behind; remove them when the pilot is cleaned.
                 the doctor and the patient read them; a coach never sees the sale
   calls         admin books with the salesperson -> the call is listed -> its links -> the salesperson joins
   prescription  one month at most, plan or not
+  3 Dec 2026    open times are 20 minutes and never overlap; a follow-up opens 25 days after the last consultation:
+                the salesperson is told the day in words and refused earlier, an admin may still book earlier
 """
 import json, os, sys, time, urllib.request, urllib.error
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 BASE = os.environ.get("BASE", "https://wcsglsrjixfrobujchen.supabase.co/functions/v1").rstrip("/")
 OTP = os.environ["OTP"]
@@ -379,6 +381,11 @@ def main():
     if not free:
         print("SKIP the calls (the test doctor has no free times in the next week)")
     else:
+        # 3 Dec 2026: consultation times are 20 minutes (a 30-minute one booked before stays), and none overlaps another
+        mins = lambda t: int(t[:2]) * 60 + int(t[3:5])
+        rows = sorted(call("GET", f"/api/schedule/slots/{doctor_id}/{day}", admin)[1]["data"], key=lambda x: x["StartTime"])
+        step("open times are 20 minutes long", all(mins(x["EndTime"]) - mins(x["StartTime"]) == 20 for x in rows if x["Status"] == "Available"), rows)
+        step("and no two times overlap", all(mins(a["EndTime"]) <= mins(z["StartTime"]) for a, z in zip(rows, rows[1:])), rows)
         s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[0]["SlotId"], "salespersonId": sid2})
         step("admin books a consultation and names the salesperson on it", s == 200, b)
         cid = b["data"]["appointmentId"]
@@ -416,6 +423,24 @@ def main():
         step("a first consultation waits for the report to be reviewed", s == 200 and "report is reviewed" in (b["data"]["why"] or ""), b)
         s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[0]["SlotId"]})
         step("so the salesperson cannot book it yet", s == 409, b)
+        # 3 Dec 2026: a follow-up opens 25 days after the last consultation; an admin may still book earlier
+        s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[0]["SlotId"]})
+        step("admin books the consultation again", s == 200, b)
+        held = b["data"]["appointmentId"]
+        call("GET", f"/api/video/appointments/{held}/join", doctor)
+        s, b = call("POST", f"/api/video/appointments/{held}/end", doctor)
+        step("the doctor holds it and ends it", s == 200, b)
+        opens = (date.fromisoformat(day) + timedelta(days=25)).isoformat()
+        step("admin's sheet says the next one opens 25 days after it", sheet().get("followUpFrom") == opens, sheet().get("followUpFrom"))
+        s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
+        step("the salesperson is told in words when the next one can be booked, with no earlier times",
+             s == 200 and "can be booked from" in (b["data"]["why"] or "") and b["data"]["opensOn"] == opens and b["data"]["slots"] == [], b)
+        if len(free) > 1:
+            s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[1]["SlotId"]})
+            step("and cannot book one earlier", s == 409 and "can be booked from" in (b or {}).get("message", ""), b)
+            s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[1]["SlotId"]})
+            step("an admin still can (side effects are seen through the coach)", s == 200, b)
+            call("POST", f"/api/admin/consultations/{b['data']['appointmentId']}/cancel", admin, {"reason": "Test: the 25-day rule"})
 
     # ---------------------------------------------------------------- off the team: signed out at once
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"active": False})
