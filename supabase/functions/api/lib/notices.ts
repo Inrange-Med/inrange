@@ -1,13 +1,15 @@
 // The WhatsApp notices outside the medicine flow: consultations (to the patient and to the doctor, with the
-// link that opens the video room), blood tests, the medical team's review, a doctor's next steps, chat and
-// failed payments. Each one queues inside the caller's transaction when there is one and returns the
-// message ids; the caller passes them to sendNow() once it has committed. Reminders are queued ahead with
-// their send time and re-checked before they go (lib/notify.ts), so a moved or cancelled consultation
-// never gets the old reminder. docs/backend/whatsapp.md.
+// link that opens the video room), the counsellor's introduction, blood tests, the medical team's review, the
+// range report, a doctor's next steps, chat, failed payments and the guide for a new lead. Each one queues inside
+// the caller's transaction when there is one and returns the message ids; the caller passes them to sendNow() once
+// it has committed. Reminders are queued ahead with their send time and re-checked before they go
+// (lib/notify.ts), so a moved or cancelled consultation never gets the old reminder. docs/backend/whatsapp.md.
 import type { TransactionSql } from "postgres";
 import { sql } from "./db.ts";
+import { env } from "./env.ts";
 import { atIst, clockWords, spokenSlot } from "./hours.ts";
-import { queueMessage } from "./notify.ts";
+import { BLOOD_TEST_PDF, cardPath, RANGE_ASSESSMENT_PDF } from "./messages.ts";
+import { queueAndSend, queueMessage } from "./notify.ts";
 
 type Tx = TransactionSql | typeof sql;
 type Id = number | null;
@@ -27,10 +29,11 @@ export async function within(tx: TransactionSql, queue: (sp: TransactionSql) => 
   }
 }
 
-/** The first name a message greets: the profile's, else the account's, else "there". */
+/** The first name a message greets: the profile's, else the account's, else the free check's (a lead), else "there". */
 export async function firstName(tx: Tx, userId: number): Promise<string> {
-  const [r] = await tx`select coalesce(nullif(p.first_name, ''), split_part(u.full_name, ' ', 1), 'there') as name
-                       from users u left join patient_profiles p on p.user_id = u.id where u.id = ${userId}`;
+  const [r] = await tx`select coalesce(nullif(p.first_name, ''), nullif(split_part(u.full_name, ' ', 1), ''), nullif(c.data->>'firstName', ''), 'there') as name
+                       from users u left join patient_profiles p on p.user_id = u.id left join lead_captures c on c.user_id = u.id
+                       where u.id = ${userId}`;
   return r?.name || "there";
 }
 
@@ -62,7 +65,23 @@ async function reminders(tx: Tx, a: Record<string, any>, name: string): Promise<
   return ids;
 }
 
-/** A consultation was booked (paid or prepaid): the patient's confirmation, the doctor's notice, the reminders. */
+/**
+ * The counsellor's introduction (3 Dec 2026 call): once per patient ever, with their first consultation, when their
+ * salesperson ("counsellor" to patients) is active and has a photo for the card. No re-check before it goes: it is
+ * sent at once, with the booking.
+ */
+// deno-lint-ignore no-explicit-any
+async function counsellorIntro(tx: Tx, a: Record<string, any>, name: string): Promise<Id> {
+  const [s] = await tx`select s.id, s.full_name from patient_profiles p join salespeople s on s.id = p.salesperson_id
+                       where p.user_id = ${a.patient_id} and s.active and coalesce(s.photo_url, '') <> ''`;
+  if (!s) return null;
+  return await queueMessage(tx, {
+    patientId: a.patient_id, kind: "COUNSELLOR_INTRO", values: [name, s.full_name], header: env.appUrl + cardPath("counsellor", s.id),
+    appointmentId: a.id, dedupeKey: `counsellor:${a.patient_id}`,
+  });
+}
+
+/** A consultation was booked (paid or prepaid): the patient's confirmation with the doctor's card, the doctor's notice, the reminders. */
 export async function appointmentBooked(tx: Tx, appointmentId: number): Promise<Id[]> {
   const a = await appointment(tx, appointmentId);
   if (!a) return [];
@@ -70,8 +89,16 @@ export async function appointmentBooked(tx: Tx, appointmentId: number): Promise<
   const when = spokenSlot(a.slot_date, a.start_time);
   const base = { appointmentId: a.id, slotId: a.slot_id, links: [String(a.id)] };
   const key = `appt:${a.id}:s${a.slot_id}`;
+  const booked = await queueMessage(tx, { ...base, patientId: a.patient_id, kind: "APPT_BOOKED", values: [name, a.doctor, when],
+    header: env.appUrl + cardPath("doctor", a.doctor_id), dedupeKey: `${key}:booked` });
+  // after the confirmation, on its own savepoint: a problem with the counsellor's card (its columns not migrated yet,
+  // say) never costs the booking's own messages
+  const intro = a.visit_type !== "FIRST" ? null : "savepoint" in tx
+    ? await tx.savepoint((sp) => counsellorIntro(sp, a, name)).catch((e) => (console.error("counsellor intro", (e as Error).message), null))
+    : await counsellorIntro(tx, a, name);
   return [
-    await queueMessage(tx, { ...base, patientId: a.patient_id, kind: "APPT_BOOKED", values: [name, a.doctor, when], dedupeKey: `${key}:booked` }),
+    booked,
+    intro,
     await queueMessage(tx, { ...base, patientId: a.doctor_id, kind: "DR_BOOKED",
       values: [a.visit_type === "FIRST" ? "first consultation" : "follow-up consultation", when], dedupeKey: `${key}:dr-booked` }),
     ...(await reminders(tx, a, name)),
@@ -114,21 +141,36 @@ export async function callEnded(appointmentId: number): Promise<Id[]> {
   })];
 }
 
-/** A paid home collection: the confirmation, and a reminder the evening before (6 pm) when that is still ahead. */
+/** The lab the confirmation names (3 Dec 2026 call). ponytail: lab_bookings.provider is only "redcliffe" (or "mock" in test mode), so one name; key it by provider when a second lab joins. */
+const LAB_NAME = "Redcliffe Labs";
+
+/**
+ * A paid home collection, however it was booked (the patient, the team, a payment link, a payment marked by hand):
+ * the confirmation with the preparation guide, a reminder the evening before (6 pm) and one an hour before the
+ * window opens, each only when still ahead. Each reminder is keyed on the time it names, so a move queues new ones.
+ */
 export async function labBooked(tx: Tx, bookingId: string, moved = false): Promise<Id[]> {
-  const [b] = await tx`select id, user_id, status, to_char(slot_date, 'YYYY-MM-DD') as slot_date, slot_start, slot_end from lab_bookings where id = ${bookingId}`;
+  const [b] = await tx`select id, user_id, status, slot_id, to_char(slot_date, 'YYYY-MM-DD') as slot_date, slot_start, slot_end
+                       from lab_bookings where id = ${bookingId}`;
   if (!b || b.status !== "BOOKED" || !b.slot_date || !b.slot_start) return [];
   const name = await firstName(tx, b.user_id);
-  const window = b.slot_end ? `${clockWords(b.slot_start)} to ${clockWords(b.slot_end)}` : clockWords(b.slot_start);
-  const day = spokenSlot(b.slot_date, b.slot_start).replace(/, [^,]+$/, "");
+  const start = String(b.slot_start).slice(0, 5);
+  const window = b.slot_end ? `${clockWords(start)} to ${clockWords(b.slot_end)}` : clockWords(start);
+  const day = spokenSlot(b.slot_date, start).replace(/, [^,]+$/, "");
   const evening = new Date(atIst(b.slot_date, "18:00").getTime() - 24 * HOUR);
-  const base = { patientId: b.user_id, labBookingId: b.id, links: [b.id], slotDate: b.slot_date };
+  const soon = new Date(atIst(b.slot_date, start).getTime() - HOUR);
+  const base = { patientId: b.user_id, labBookingId: b.id, links: [b.id], slotDate: b.slot_date, slotId: b.slot_id };
+  const key = `lab:${b.id}:${b.slot_date}:${start}`;
   return [
     // a moved collection is told again, once per new time
-    await queueMessage(tx, { ...base, kind: "LAB_BOOKED", values: [name, `${day}, ${window}`],
+    await queueMessage(tx, { ...base, kind: "LAB_BOOKED", values: [name, LAB_NAME, `${day}, ${window}`], header: env.appUrl + BLOOD_TEST_PDF,
       dedupeKey: moved ? `lab:${b.id}:moved:${b.slot_date}:${b.slot_start}` : `lab:${b.id}:booked` }),
     evening.getTime() > Date.now() + HOUR
-      ? await queueMessage(tx, { ...base, kind: "LAB_TOMORROW", values: [name, window], dedupeKey: `lab:${b.id}:${b.slot_date}:tomorrow`, sendAfter: evening })
+      ? await queueMessage(tx, { ...base, kind: "LAB_TOMORROW", values: [name, window], dedupeKey: `${key}:tomorrow`, sendAfter: evening })
+      : null,
+    // a few minutes' margin: a reminder that could only go out late would be dropped by its one-hour TTL anyway
+    soon.getTime() > Date.now() + 5 * MIN
+      ? await queueMessage(tx, { ...base, kind: "LAB_SOON", values: [name, clockWords(start)], dedupeKey: `${key}:soon`, sendAfter: soon })
       : null,
   ];
 }
@@ -152,6 +194,29 @@ export async function reviewDecided(tx: Tx, patientId: number, decision: "APPROV
   return [await queueMessage(tx, {
     patientId, kind: decision === "APPROVED" ? "REVIEW_APPROVED" : "REVIEW_NOTE", values: [name],
     dedupeKey: `review:${patientId}:${decision}:${new Date().toISOString().slice(0, 16)}`,
+  })];
+}
+
+/**
+ * A counsellor's range report is ready (it is written elsewhere): the patient hears it once per report, with the
+ * button that opens it. Never throws: the caller's own work goes on whatever happens here.
+ */
+export async function rangeReport(patientId: number, reportId: string | number, counsellorName: string): Promise<void> {
+  await queueAndSend({
+    patientId, kind: "RANGE_REPORT", values: [await firstName(sql, patientId), counsellorName.trim() || "your counsellor"],
+    links: [String(reportId)], dedupeKey: `range-report:${reportId}`,
+  }).catch((e) => console.error("range report notice", patientId, (e as Error).message));
+}
+
+/**
+ * Someone became a lead (the free check's details, or a first sign-in): the range assessment guide, 30 minutes on
+ * and in daytime, once per person ever. lib/notify.ts drops it if by then they have paid anything or have not opted
+ * in to WhatsApp (and, once live, if theirs is a test number).
+ */
+export async function leadGuide(userId: number): Promise<Id[]> {
+  return [await queueMessage(sql, {
+    patientId: userId, kind: "RANGE_GUIDE", values: [await firstName(sql, userId)], header: env.appUrl + RANGE_ASSESSMENT_PDF,
+    dedupeKey: `guide:${userId}`, sendAfter: new Date(Date.now() + 30 * MIN),
   })];
 }
 

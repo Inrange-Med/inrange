@@ -4,20 +4,26 @@
 // code sends. docs/backend/whatsapp.md lists them.
 //
 // Rules for every line here (Meta's utility rules and its Business Messaging Policy; also the review notes):
-// - Utility only: each message is about something the person already has (a booking, an order, a report,
+// - Utility: each message is about something the person already has (a booking, an order, a report,
 //   a prescription) or asked for. No persuasion and no purchase prompts: prescription medicine is a
-//   Regulated Vertical, so ordering happens in the app and never in the chat.
+//   Regulated Vertical, so ordering happens in the app and never in the chat. The one exception is the range
+//   assessment guide (RANGE_GUIDE, client, 3 Dec 2026): a brochure for a lead who has not paid is promotion by
+//   Meta's own definition, so it is MARKETING (dearer, capped per person by Meta, no TTL on the Cloud API)
+//   rather than a utility template Meta would recategorise anyway.
 // - No medicine names, molecules, doses, diagnoses, lab values or prices. "Your prescription", "your
 //   report", "your consultation", and a button into the signed-in app, which is where those live.
 // - A variable never starts or ends the body, and parameters carry no newlines (lib/notify.ts cleans them).
 // - Deep links: our own domain, the fixed path in the template, one id appended ({{1}}), never a token.
 // - Quick replies come before URL buttons (Meta wants them grouped); labels stay within 20 characters.
+// - An image or PDF header is sent by link (our own public file or card); Meta reviews `sample`, which the sync
+//   uploads (Resumable Upload API). A PDF may carry details a message body never may.
 
 export type Action =
   | "CLEAR" | "ELSEWHERE" | "LATER" | "QUESTIONS"   // the check-in after a prescription
   | "GOOD" | "ISSUE"                                // after a delivery
   | "ENOUGH"                                        // the supply alert
   | "TAKEN" | "SNOOZE" | "SKIP"                     // a dose reminder
+  | "CALLBACK"                                      // the range assessment guide
   | "SKIP_UNWELL" | "SKIP_FORGOT" | "SKIP_SIDE_EFFECTS" | "SKIP_OTHER";
 
 export type Button =
@@ -25,9 +31,21 @@ export type Button =
   /** a page in the web app: APP_URL + path, plus the message's link id when `dynamic` */
   | { kind: "URL"; label: string; path: string; dynamic?: boolean };
 
+/** An image or a PDF above the body. Each message sends its own link (QueueInput.header); Meta reviews `sample`. */
+export type Header = {
+  format: "IMAGE" | "DOCUMENT";
+  /** a public file on the web app (APP_URL + this path), uploaded by the sync as the sample Meta reviews */
+  sample: string;
+  /** the name the PDF shows in the chat (WhatsApp picks the icon by its extension) */
+  filename?: string;
+};
+
 export type Template = {
   /** the template's name at Meta */
   name: string;
+  /** UTILITY unless set; MARKETING only for the range assessment guide (the rules above) */
+  category?: "UTILITY" | "MARKETING";
+  header?: Header;
   /** {{1}}, {{2}} ... in order */
   body: string;
   /** a sample for each variable, in order (Meta needs one per variable to review the template) */
@@ -37,9 +55,18 @@ export type Template = {
   daytime?: boolean;
   /** a reminder the patient can turn off (Profile, Enable reminders); confirmations and changes still go */
   reminder?: boolean;
-  /** seconds Meta keeps trying before dropping it (30 s to 12 h): a late reminder is worse than none */
+  /** seconds Meta keeps trying before dropping it (utility: 30 s to 12 h): a late reminder is worse than none */
   ttl?: number;
 };
+
+/** The blood test preparation guide and the list of what is tested (client, 3 Dec 2026): the booking's PDF. */
+export const BLOOD_TEST_PDF = "/files/inrange-blood-test-guide.pdf";
+/** The range assessment brochure (client, 3 Dec 2026). It shows a price and names a medicine class, which the public
+ * site must never do: only ever sent on WhatsApp, never linked from a page, not indexed (next.config.ts, robots.ts). */
+export const RANGE_ASSESSMENT_PDF = "/files/inrange-range-assessment.pdf";
+/** A person's card (src/app/card), with the trailing slash the site serves it under (next.config.ts trailingSlash),
+ * so Meta's fetch never meets a redirect. */
+export const cardPath = (kind: "doctor" | "counsellor", id: number | string) => `/card/${kind}/${id}/`;
 
 const CARE = "/patient-dashboard/care";
 const CONSULT = "/consultation/";
@@ -54,6 +81,8 @@ export const TEMPLATES = {
     name: "appointment_booked",
     body: "Hi {{1}}, your video consultation with {{2}} is booked for {{3}}. You can join from the inrange app at that time.",
     examples: ["Asha", "Dr. Govind Singh", "Wed, 18 Nov, 10:30 am"],
+    // 3 Dec 2026 call: the doctor's card above the confirmation
+    header: { format: "IMAGE", sample: "/files/sample-doctor-card.png" },
     buttons: [{ kind: "URL", label: "See the booking", path: CONSULT, dynamic: true }],
   },
   APPT_MOVED: {
@@ -75,6 +104,13 @@ export const TEMPLATES = {
     examples: ["Asha", "Dr. Govind Singh", "10:30 am"],
     buttons: [{ kind: "URL", label: "Join the call", path: CONSULT, dynamic: true }],
     reminder: true, ttl: HOUR,
+  },
+  // once per patient, with their first consultation, when their salesperson (a "counsellor" to patients) has a photo
+  COUNSELLOR_INTRO: {
+    name: "counsellor_intro",
+    body: "Hi {{1}}, {{2}} is your counsellor at inrange. After your video consultation with the doctor, they will call you to explain your results.",
+    examples: ["Asha", "Sahista Nair"],
+    header: { format: "IMAGE", sample: "/files/sample-counsellor-card.png" },
   },
   DOCTOR_WAITING: {
     name: "doctor_waiting",
@@ -99,9 +135,19 @@ export const TEMPLATES = {
   // ---------------------------------------------------------------- blood tests and the review (patient)
   LAB_BOOKED: {
     name: "blood_test_booked",
-    body: "Hi {{1}}, your home blood test is booked for {{2}}. The preparation notes are in the inrange app.",
-    examples: ["Asha", "Thu, 19 Nov, 7:00 am to 8:00 am"],
+    // 3 Dec 2026 call: the time and the lab's name, with the preparation guide and what is tested attached
+    body: "Hi {{1}}, your home blood test with {{2}} is booked for {{3}}. The attached guide says how to prepare and lists what is tested.",
+    examples: ["Asha", "Redcliffe Labs", "Thu, 19 Nov, 7:00 am to 8:00 am"],
+    header: { format: "DOCUMENT", sample: BLOOD_TEST_PDF, filename: "inrange-blood-test-guide.pdf" },
     buttons: [{ kind: "URL", label: "See the booking", path: "/patient-dashboard/lab-tests/", dynamic: true }],
+  },
+  // 3 Dec 2026 call: an hour before the window opens, at any hour (collections start early); the evening-before one stays
+  LAB_SOON: {
+    name: "blood_test_soon",
+    body: "Hi {{1}}, your home blood test collection starts at {{2}}, in about an hour. The preparation notes are in the inrange app.",
+    examples: ["Asha", "7:00 am"],
+    buttons: [{ kind: "URL", label: "See the booking", path: "/patient-dashboard/lab-tests/", dynamic: true }],
+    reminder: true, ttl: HOUR,
   },
   LAB_TOMORROW: {
     name: "blood_test_tomorrow",
@@ -123,6 +169,13 @@ export const TEMPLATES = {
     body: "Hi {{1}}, your blood test report is ready. You can see it in the inrange app. Someone from our team will call you to book your video consultation with a doctor.",
     examples: ["Asha"],
     buttons: [{ kind: "URL", label: "See the report", path: "/patient-dashboard/reports" }],
+  },
+  // the counsellor's written report after the blood tests (written elsewhere; lib/notices.ts rangeReport)
+  RANGE_REPORT: {
+    name: "range_report_ready",
+    body: "Hi {{1}}, your range report from {{2}} is ready in the inrange app. It explains your blood test results and what comes next.",
+    examples: ["Asha", "Sahista Nair"],
+    buttons: [{ kind: "URL", label: "See your report", path: "/range-report/", dynamic: true }],
   },
   REVIEW_APPROVED: {
     name: "review_done_book",
@@ -253,6 +306,18 @@ export const TEMPLATES = {
     examples: ["MED-00042"],
   },
 
+  // ---------------------------------------------------------------- a lead who has not paid (the one MARKETING template)
+  // 30 minutes after someone becomes a lead, once per person ever, dropped if they have paid anything by then
+  RANGE_GUIDE: {
+    name: "range_assessment_guide",
+    category: "MARKETING",
+    body: "Hi {{1}}, thank you for your interest in inrange. Here is our guide to the range assessment, which starts with a blood test at home. Tap below if you would like a call from our team.",
+    examples: ["Asha"],
+    header: { format: "DOCUMENT", sample: RANGE_ASSESSMENT_PDF, filename: "inrange-range-assessment.pdf" },
+    daytime: true,
+    buttons: [{ kind: "QUICK", code: "CALLBACK", label: "Call me back" }],
+  },
+
   // ---------------------------------------------------------------- the doctor's notices (no patient names or health details)
   DR_BOOKED: {
     name: "doctor_new_booking",
@@ -314,6 +379,7 @@ export const ACKS = {
   SIDE_EFFECTS: "Thanks for telling us. Your care team will call you {{when}}. If it feels severe, call 112.",
   STOP: "You will not get WhatsApp messages from inrange any more. You can turn them back on in the app, under Profile.",
   FREE_TEXT: "Thanks for your message. Someone from your care team will reply {{when}}.",
+  CALLBACK: "Thanks. Someone from our team will call you {{when}}.",
   HANDLED: "Thanks, we have this already.",
 } as const;
 
@@ -328,9 +394,14 @@ export const SKIP_REASONS: { code: Action; label: string; reason: "UNWELL" | "FO
 /** {{1}}, {{2}} ... filled from `values`, for the test-mode log, the admin timeline and checks. */
 export const fill = (text: string, values: string[]) => text.replace(/\{\{(\d+)\}\}/g, (_m, n) => values[Number(n) - 1] ?? "");
 
-/** Meta's template definition for one of ours (POST /{waba}/message_templates). `appUrl` is the web app's origin. */
-export function templateDefinition(t: Template, appUrl: string) {
+/**
+ * Meta's template definition for one of ours (POST /{waba}/message_templates). `appUrl` is the web app's origin;
+ * `headerHandle` is the uploaded sample of a media header (integrations/whatsapp.ts syncTemplates gets it).
+ */
+export function templateDefinition(t: Template, appUrl: string, headerHandle?: string) {
+  if (t.header && !headerHandle) throw new Error(`${t.name}: a media header needs its uploaded sample`);
   const components: Record<string, unknown>[] = [
+    ...(t.header ? [{ type: "HEADER", format: t.header.format, example: { header_handle: [headerHandle] } }] : []),
     { type: "BODY", text: t.body, ...(t.examples.length ? { example: { body_text: [t.examples] } } : {}) },
   ];
   if (t.buttons?.length)
@@ -342,10 +413,16 @@ export function templateDefinition(t: Template, appUrl: string) {
         : { type: "URL", text: b.label, url: `${appUrl}${b.path}` }),
     });
   return {
-    name: t.name, language: "en", category: "UTILITY", components,
+    name: t.name, language: "en", category: t.category ?? "UTILITY", components,
     ...(t.ttl ? { message_send_ttl_seconds: t.ttl } : {}),
   };
 }
+
+/** One message's header (POST /{phone}/messages): the image or PDF by link, which Meta fetches, so it must be public. */
+export const headerComponent = (h: Header, link: string) => ({
+  type: "header",
+  parameters: [h.format === "IMAGE" ? { type: "image", image: { link } } : { type: "document", document: { link, filename: h.filename } }],
+});
 
 if (import.meta.main) {
   // deno run lib/messages.ts: every template is well formed, within WhatsApp's limits, and free of health details
@@ -367,10 +444,35 @@ if (import.meta.main) {
     const firstUrl = buttons.findIndex((b) => b.kind === "URL");
     assert(firstUrl === -1 || buttons.slice(firstUrl).every((b) => b.kind === "URL"), `${kind}: quick replies must come before URL buttons`);
     assert(!t.ttl || (t.ttl >= 30 && t.ttl <= 12 * HOUR), `${kind}: ttl`);
+    // Meta honours a marketing TTL only through its Marketing Messages API (12 h to 30 days), never on /messages
+    assert(t.category !== "MARKETING" || (!t.ttl && !t.reminder), `${kind}: a marketing template carries no ttl and is no reminder`);
+    if (t.header) {
+      // the Resumable Upload API takes PDF, JPEG and PNG samples; a PDF shows in the chat under its filename
+      const h = t.header;
+      assert(h.sample.startsWith("/") && (h.format === "IMAGE" ? /\.(png|jpe?g)$/ : /\.pdf$/).test(h.sample), `${kind}: header sample`);
+      assert(h.format === "IMAGE" ? !h.filename : /^[a-z0-9-]+\.pdf$/.test(h.filename ?? ""), `${kind}: header filename`);
+    }
   }
+  // the brochure is the only promotion; everything else stays utility
+  const marketing = (Object.values(TEMPLATES) as Template[]).filter((t) => t.category === "MARKETING").map((t) => t.name);
+  assert(marketing.join() === "range_assessment_guide", `marketing templates: ${marketing.join()}`);
   for (const [k, line] of Object.entries(ACKS)) assert(!banned.test(line) && !/[—–]/.test(line), `ack ${k}`);
   assert(fill("{{1}} and {{2}}", ["a", "b"]) === "a and b", "fill");
   const def = templateDefinition(TEMPLATES.RX_READY, "https://inrangemed.com");
   assert(JSON.stringify(def).includes("https://inrangemed.com/patient-dashboard/prescriptions?rx={{1}}"), "dynamic url");
+  assert(def.category === "UTILITY" && !def.components.some((c) => c.type === "HEADER"), "plain utility definition");
+  const lab = templateDefinition(TEMPLATES.LAB_BOOKED, "https://inrangemed.com", "4::aW");
+  assert(JSON.stringify(lab.components[0]) === JSON.stringify({ type: "HEADER", format: "DOCUMENT", example: { header_handle: ["4::aW"] } }), "document header definition");
+  const guide = templateDefinition(TEMPLATES.RANGE_GUIDE, "https://inrangemed.com", "4::bX");
+  assert(guide.category === "MARKETING" && !("message_send_ttl_seconds" in guide), "marketing definition");
+  let refused = false;
+  try { templateDefinition(TEMPLATES.APPT_BOOKED, "https://inrangemed.com"); } catch { refused = true; }
+  assert(refused, "a media header without its sample is refused");
+  const card = "https://inrangemed.com" + cardPath("doctor", 7);
+  assert(JSON.stringify(headerComponent(TEMPLATES.APPT_BOOKED.header, card)) ===
+    JSON.stringify({ type: "header", parameters: [{ type: "image", image: { link: "https://inrangemed.com/card/doctor/7/" } }] }), "image header");
+  const pdf = `https://inrangemed.com${BLOOD_TEST_PDF}`;
+  assert(JSON.stringify(headerComponent(TEMPLATES.LAB_BOOKED.header, pdf).parameters[0]) ===
+    JSON.stringify({ type: "document", document: { link: pdf, filename: "inrange-blood-test-guide.pdf" } }), "document header");
   console.log(`messages ok: ${names.size} templates`);
 }

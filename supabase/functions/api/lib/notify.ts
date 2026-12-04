@@ -5,7 +5,7 @@
 import type { TransactionSql } from "postgres";
 import { sql } from "./db.ts";
 import { isTestMobile } from "./env.ts";
-import { daytime } from "./hours.ts";
+import { atIst, daytime } from "./hours.ts";
 import { type MessageKind, TEMPLATES, type Template } from "./messages.ts";
 import * as wa from "../integrations/whatsapp.ts";
 
@@ -19,6 +19,8 @@ export type QueueInput = {
   values: string[];
   /** the id each dynamic URL button opens, in order (an appointment, a prescription, an order) */
   links?: string[];
+  /** the template's image or PDF (an absolute public URL: a card, a file in public/files); Meta fetches it when it sends */
+  header?: string;
   /** unique per trigger: "rx:41:v1:ready", "order:7:DISPATCHED"; a second queue with the same key does nothing */
   dedupeKey: string;
   sendAfter?: Date;
@@ -41,7 +43,8 @@ export async function queueMessage(tx: Tx, m: QueueInput): Promise<number | null
   const t: Template = TEMPLATES[m.kind];
   const when = t.daytime ? daytime(m.sendAfter ?? new Date()) : (m.sendAfter ?? new Date());
   const vars = {
-    values: m.values, links: m.links ?? [], slotId: m.slotId ?? null, slotDate: m.slotDate ?? null, paymentOrderId: m.paymentOrderId ?? null,
+    values: m.values, links: m.links ?? [], header: m.header ?? null,
+    slotId: m.slotId ?? null, slotDate: m.slotDate ?? null, paymentOrderId: m.paymentOrderId ?? null,
   };
   const [row] = await tx`
     insert into patient_messages (patient_id, kind, vars, dedupe_key, send_after, prescription_id, cart_id, medicine_order_id,
@@ -108,10 +111,21 @@ async function staleReason(m: Record<string, any>): Promise<string | null> {
     const [rx] = await sql`select 1 from prescriptions where appointment_id = ${m.appointment_id} and status in ('SIGNED', 'SUPERSEDED')`;
     if (rx) return "Sent already";
   }
-  if (m.lab_booking_id && m.kind === "LAB_TOMORROW") {
-    const [b] = await sql`select status, to_char(slot_date, 'YYYY-MM-DD') as slot_date from lab_bookings where id = ${m.lab_booking_id}`;
+  if (m.lab_booking_id && (m.kind === "LAB_TOMORROW" || m.kind === "LAB_SOON")) {
+    const [b] = await sql`select status, slot_id, to_char(slot_date, 'YYYY-MM-DD') as slot_date, slot_start from lab_bookings where id = ${m.lab_booking_id}`;
+    // cancelled, or collected already (the collector came early)
     if (!b || !["BOOKED", "COLLECTOR_ASSIGNED"].includes(b.status)) return "The collection is no longer due";
-    if (m.vars?.slotDate && b.slot_date !== m.vars.slotDate) return "The collection moved since";
+    if ((m.vars?.slotDate && b.slot_date !== m.vars.slotDate) || (m.vars?.slotId != null && b.slot_id !== m.vars.slotId)) return "The collection moved since";
+    if (m.kind === "LAB_SOON" && b.slot_start && atIst(b.slot_date, b.slot_start.slice(0, 5)) < new Date()) return "Too late: the collection has started";
+  }
+  if (m.kind === "RANGE_GUIDE") {
+    // the brochure is for a lead who has not paid: any payment (the Nano plan, a blood test, a plan), a credit or a plan drops it
+    if (m.role !== "PATIENT") return "Not a lead";
+    const [p] = await sql`
+      select exists (select 1 from payment_orders where user_id = ${m.patient_id} and status = 'PAID')
+        or exists (select 1 from eligibility where user_id = ${m.patient_id} and (lab_credit or consultation_paid))
+        or exists (select 1 from subscriptions where user_id = ${m.patient_id} and status = 'Active') as paid`;
+    if (p.paid) return "Paid already";
   }
   return null;
 }
@@ -141,9 +155,13 @@ export async function deliver(id: number): Promise<string> {
   if (wa.whatsappLive() && isTestMobile(m.mobile)) return await skip("Test account: not sent");
   const stale = await staleReason(m);
   if (stale) return await skip(stale);
+  // a template with an image or PDF cannot go without it (Meta refuses the send)
+  if (t.header && !m.vars?.header) return await skip("No image or document for this message");
 
   try {
-    const { providerId } = await wa.sendTemplate({ to: m.mobile, ref: m.id, template: t, values: m.vars?.values ?? [], links: m.vars?.links ?? [] });
+    const { providerId } = await wa.sendTemplate({
+      to: m.mobile, ref: m.id, template: t, values: m.vars?.values ?? [], links: m.vars?.links ?? [], header: m.vars?.header ?? null,
+    });
     // a status webhook can land before this write (it finds the row by its pm: id): never move it back
     await sql`update patient_messages set status = case when status = 'QUEUED' then 'SENT' else status end, provider_id = ${providerId},
               sent_at = now(), error = null, attempts = attempts + 1 where id = ${id}`;
