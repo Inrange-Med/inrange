@@ -97,6 +97,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ...(hasFirebase ? ["@react-native-firebase/app", "@react-native-firebase/auth"] : []),
+    // Firebase pods resolve through CocoaPods, never SPM (SPM plus static frameworks fails at pod install)
+    "./plugins/withFirebaseNoSPM",
     "@sentry/react-native",
   ],
   extra: {
