@@ -3,6 +3,15 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   images: { unoptimized: true },
   trailingSlash: true,
+  // what WhatsApp messages carry (the PDFs in public/files, the cards in src/app/card) is fetched by Meta and never
+  // indexed: the range assessment brochure shows a price and names a medicine class, which the public site must
+  // never do (robots.ts disallows both paths too; no page links to them)
+  async headers() {
+    return ["/files/:path*", "/card/:path*"].map((source) => ({
+      source,
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    }));
+  },
   // the patient area moved from /dashboard to /patient-dashboard; old links and bookmarks keep working
   async redirects() {
     return [
