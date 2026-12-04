@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/http/apiClient";
-import { saveSession } from "@/lib/session/authSession";
-import { sendOtp, verifyOtp } from "@/services/authService";
+import { clearSession, saveSession } from "@/lib/session/authSession";
+import { logout, sendOtp, verifyOtp } from "@/services/authService";
 import { Button, Notice, OtpField, Screen, Text } from "@m/kit";
 
 const RESEND_AFTER = 30;
@@ -29,7 +29,16 @@ export default function Code() {
     setError(null);
     try {
       const result = await verifyOtp(mobile, value);
-      saveSession({ accessToken: result.accessToken, refreshToken: result.refreshToken, mobile, user: result.user });
+      const user = saveSession({ accessToken: result.accessToken, refreshToken: result.refreshToken, mobile, user: result.user });
+      // this app is for patients; staff accounts work on the website (found in the production smoke test:
+      // a doctor's login landed on a patient Home that could not load anything)
+      if (user.role !== "PATIENT") {
+        logout(result.accessToken);
+        clearSession();
+        setError("This app is for patients. Doctors and the care team sign in at inrangemed.com.");
+        setCode("");
+        return;
+      }
       router.replace(result.nextScreen === "ONBOARDING" ? "/onboarding" : "/");
     } catch (caught) {
       setError(errorMessage(caught, "That code did not work. Check it and try again."));
