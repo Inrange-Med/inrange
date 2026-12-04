@@ -69,7 +69,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     permissions: ["CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "BLUETOOTH_CONNECT", "USE_BIOMETRIC"],
     // Play rejects SMS permissions outside default SMS apps; the OTP is read by the system, never by us
-    blockedPermissions: ["android.permission.READ_SMS", "android.permission.RECEIVE_SMS", "android.permission.READ_PHONE_STATE"],
+    // READ_MEDIA_IMAGES (expo-screen-capture's screenshot listener, unused) needs a Play photo-permission declaration;
+    // SYSTEM_ALERT_WINDOW comes from a call library and is never used (no picture-in-picture or screen share)
+    blockedPermissions: [
+      "android.permission.READ_SMS",
+      "android.permission.RECEIVE_SMS",
+      "android.permission.READ_PHONE_STATE",
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+    ],
+    // health data never goes into Google's device backups (the session would not decrypt on a new phone anyway)
+    allowBackup: false,
     predictiveBackGestureEnabled: false,
   },
   plugins: [
@@ -89,7 +99,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-local-authentication", { faceIDPermission: "inrange can use Face ID to lock the app, if you turn it on in Profile." }],
     ["expo-image-picker", { photosPermission: "inrange opens your photos only when you choose a lab report to upload.", cameraPermission: "inrange uses the camera to photograph a lab report." }],
     "expo-sharing",
-    ["expo-camera", { cameraPermission: "inrange uses the camera for your video consultation and to photograph a lab report.", microphonePermission: "inrange uses the microphone so your doctor can hear you in a video consultation.", recordAudioAndroid: true }],
+    ["expo-camera", { cameraPermission: "inrange uses the camera for your video consultation and to photograph a lab report.", microphonePermission: "inrange uses the microphone so your doctor can hear you in a video consultation.", recordAudioAndroid: true, barcodeScannerEnabled: false }],
     ["expo-calendar", { calendarPermission: "inrange adds your consultation to your calendar when you ask it to." }],
     [
       "expo-build-properties",
