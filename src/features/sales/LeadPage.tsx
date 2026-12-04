@@ -308,11 +308,16 @@ function ConsultPanel({
             setSlotId("");
           }}
         >
-          {days.map((d) => (
-            <option key={d.value} value={d.value}>
-              {d.label}
-            </option>
-          ))}
+          {days
+            .filter(
+              (d) =>
+                d.value === date || !can?.opensOn || d.value >= can.opensOn,
+            )
+            .map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
+              </option>
+            ))}
         </select>
       </label>
       {slots.error && !can ? (

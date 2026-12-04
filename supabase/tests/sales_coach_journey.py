@@ -442,6 +442,43 @@ def main():
             step("an admin still can (side effects are seen through the coach)", s == 200, b)
             call("POST", f"/api/admin/consultations/{b['data']['appointmentId']}/cancel", admin, {"reason": "Test: the 25-day rule"})
 
+    # ---------------------------------------------------------------- the range report (3 Dec 2026 call)
+    s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
+    step("the salesperson opens the range report form: the markers and the plans",
+         s == 200 and len(b["data"]["markers"]) >= 40 and b["data"]["plans"], b)
+    rr_plan = b["data"]["plans"][0]["id"]
+    s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller)
+    step("another salesperson cannot", s == 404, b)
+    values = [{"code": c, "name": "", "value": v, "unit": "", "low": None, "high": None} for c, v in
+              {"HBA1C": 5.9, "FBS": 104, "INSULIN": 18.6, "TG": 186, "HDL": 39, "LDL": 136, "TC": 212, "TSH": 3.1, "SGPT": 48}.items()]
+    form = {"age": 38, "heightCm": 162, "weightKg": 84, "planId": rr_plan, "medicine": None}
+    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values[:2]})
+    step("a report needs at least three values", s == 422, b)
+    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values, "medicine": "Not prescribed 5 mg"})
+    step("and never names a medicine that is not on their prescription", s == 422, b)
+    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values})
+    step("the report is made", s == 200 and b["data"]["id"], b)
+    rid = b["data"]["id"]
+    s, b = call("GET", f"/api/range-reports/{rid}", seller2)
+    r = b["data"]["report"] if s == 200 else {}
+    step("it works out BMI, HOMA-IR and the hidden markers from the values",
+         s == 200 and r["patient"]["bmi"] == 32 and any(x["code"] == "HOMA" and x["value"] == "4.8" for x in r["out"])
+         and [h["value"] for h in r["hidden"]] == ["4.8", "0.32", "9.18", "37"] and r["possible"] is None, b)
+    s, b = call("GET", f"/api/range-reports/{rid}", patient)
+    step("the patient cannot open it before it is shared", s == 404, b)
+    s, b = call("GET", f"/api/range-reports/{rid}", seller)
+    step("nor can another salesperson", s == 404, b)
+    s, b = call("POST", f"/api/sales/range-reports/{rid}/send", seller2)
+    step("the salesperson shares it", s == 200, b)
+    s, b = call("GET", f"/api/range-reports/{rid}", patient)
+    step("now the patient opens it, without the staff's fields", s == 200 and b["data"]["canSend"] is False and b["data"]["mobile"] is None, b)
+    s, b = call("GET", "/api/range-reports/mine", patient)
+    step("and it is the one on their Reports page", s == 200 and b["data"]["id"] == rid, b)
+    s, b = call("GET", f"/api/admin/medicine/messages?patientId={pid}", admin)
+    step("a WhatsApp message about it is queued or sent", s == 200 and "RANGE_REPORT" in str(b), str(b)[:300])
+    s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
+    step("the next report starts from the values confirmed last time", s == 200 and len(b["data"]["values"]) == len(values) and b["data"]["last"]["sent"], b)
+
     # ---------------------------------------------------------------- off the team: signed out at once
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"active": False})
     step("admin takes the first salesperson off the team", s == 200, b)

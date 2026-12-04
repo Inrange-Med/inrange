@@ -9,7 +9,10 @@
 
 import { useCallback } from "react";
 import Card from "@/components/ui/Card";
-import SlotPicker, { type PickableSlot } from "@/components/ui/SlotPicker";
+import SlotPicker, {
+  NO_CLOSED_DAYS,
+  type PickableSlot,
+} from "@/components/ui/SlotPicker";
 import {
   combineDateAndTime,
   shortDate,
@@ -65,6 +68,8 @@ export default function TimeCard({
         confirmLabel={confirmLabel}
         note={note}
         firstDay={firstDay}
+        // some doctors work every day (their own hours), so no weekday is shut here: a day without times says so
+        closedWeekdays={NO_CLOSED_DAYS}
       />
     </Card>
   );

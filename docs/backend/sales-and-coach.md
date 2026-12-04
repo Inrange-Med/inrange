@@ -150,7 +150,7 @@ Every order line now carries `productId` (the ERP's Product ID, `medicines.sku`)
 
 ## 3 Dec 2026 call: profiles, 20-minute slots, the 25-day follow-up, lead filters, recording consent
 
-Migration `20261204000100_profiles_slots.sql`. Code: `lib/booking.ts`, `routes/admin.ts`, `routes/ops.ts`,
+Migration `20261204000400_profiles_slots.sql`. Code: `lib/booking.ts`, `routes/admin.ts`, `routes/ops.ts`,
 `routes/care.ts`, `routes/sales.ts`, `routes/consultations.ts`, `routes/patient.ts`. Deployed check: the steps marked
 "3 Dec 2026" in `supabase/tests/sales_coach_journey.py`.
 

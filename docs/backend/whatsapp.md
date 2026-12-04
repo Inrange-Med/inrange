@@ -16,7 +16,7 @@ blood test guide, the range assessment brochure).
   (taps and messages back), `integrations/whatsapp.ts` (Meta's Cloud API, Graph v26.0), `routes/jobs.ts` (the
   tick and the webhook), `routes/cards.ts` (the public card data). Schema:
   `migrations/20261117000100_medicine_flow.sql` (`patient_messages`, which holds doctors' notices too),
-  `20261117000200_tick_schedule.sql` (the tick), `20261204000100` (the card columns on `doctors` and
+  `20261117000200_tick_schedule.sql` (the tick), `20261204000400` (the card columns on `doctors` and
   `salespeople`, from the card change). No migration of its own: a message's image or PDF link sits in
   `patient_messages.vars.header`.
 - Web app: the cards (`src/app/card/[kind]/[id]/route.tsx`, data from `src/services/cardService.ts`), the files
@@ -152,7 +152,7 @@ charges for these too.
   `full_name, qualification, specialization, registration_no, council, experience, languages, about,
   photo_url, patients_treated`) and `GET /api/cards/counsellor/:id` (from `salespeople`: `full_name, photo_url,
   title, experience, patients_served, about, helps_with`), only for active people, 404 otherwise. The new
-  columns come with migration `20261204000100`.
+  columns come with migration `20261204000400`.
 - **The samples** were drawn by the card route itself: Dr. Govind Singh's card from what the site already
   shows of him, and the counsellor card from the client's own example. Redraw and replace them if the layout
   changes, before a template is submitted again.
@@ -321,7 +321,7 @@ Each step says exactly what to do. `<ref>` is the Supabase project's reference (
 `.supabase.co`); run the `supabase` commands from the repository folder, signed in to that project.
 
 1. **Migrations:** `supabase db push`. This applies every migration not yet run, including `20261117000100`
-   and `20261117000200` (the queue and the tick) and `20261204000100` (the card columns). The tick does
+   and `20261117000200` (the queue and the tick) and `20261204000400` (the card columns). The tick does
    nothing until step 4.
 2. **The website first:** deploy the web app (Vercel) with this change. Then check in a browser, on the real
    domain, that these open: `https://inrangemed.com/files/inrange-blood-test-guide.pdf`,
