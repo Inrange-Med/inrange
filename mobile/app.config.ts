@@ -16,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "inrange",
   slug: "inrange",
-  owner: process.env.EXPO_OWNER || undefined,
+  owner: process.env.EXPO_OWNER || "arhaan21",
   scheme: "inrange",
   version: "1.0.0",
   orientation: "portrait",
@@ -24,6 +24,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   backgroundColor: SAGE,
   icon: "./assets/images/icon.png",
   runtimeVersion: { policy: "appVersion" },
+  updates: { url: "https://u.expo.dev/e07f4409-3b15-4bd1-a7ce-0fe7f50a30db" },
   ios: {
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: false,
@@ -98,7 +99,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   extra: {
     hasFirebase,
     apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || "https://wcsglsrjixfrobujchen.supabase.co/functions/v1",
-    eas: process.env.EAS_PROJECT_ID ? { projectId: process.env.EAS_PROJECT_ID } : undefined,
+    // the Expo project (EAS builds, submissions and over-the-air updates)
+    eas: { projectId: process.env.EAS_PROJECT_ID || "e07f4409-3b15-4bd1-a7ce-0fe7f50a30db" },
   },
   experiments: { typedRoutes: false, reactCompiler: true, tsconfigPaths: true },
 });
