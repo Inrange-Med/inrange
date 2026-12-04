@@ -40,7 +40,11 @@ export default function SignIn() {
       <View style={styles.top}>
         <Wordmark height={30} />
       </View>
-      {ended ? <Notice tone="info" title="You were signed out" body="For your privacy, sign in again to continue." /> : null}
+      {ended ? (
+        <View style={styles.notice}>
+          <Notice tone="info" title="You were signed out" body="For your privacy, sign in again to continue." />
+        </View>
+      ) : null}
       <Headline first="see what's in range." second="and what isn't." />
       <Text variant="body">Sign in with your mobile number. We text you a 6-digit code.</Text>
       <PhoneField value={mobile} onChange={(v) => { setMobile(v); setError(null); }} error={error} onSubmit={send} />
@@ -55,5 +59,6 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   top: { paddingTop: space.xl, paddingBottom: space.xxl },
+  notice: { paddingBottom: space.lg },
   link: { color: color.ink, textDecorationLine: "underline" },
 });
