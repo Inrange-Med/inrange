@@ -91,8 +91,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-build-properties",
       {
-        // React Native Firebase needs static frameworks on iOS
-        ios: { deploymentTarget: "15.1", useFrameworks: "static" },
+        // React Native Firebase needs static frameworks on iOS; 100ms needs iOS 16 (iPhone 8 and newer)
+        ios: { deploymentTarget: "16.0", useFrameworks: "static" },
         android: { minSdkVersion: 24, targetSdkVersion: 36, compileSdkVersion: 36, usesCleartextTraffic: isLocal },
       },
     ],

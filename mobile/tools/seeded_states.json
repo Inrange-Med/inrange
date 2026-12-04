@@ -1,0 +1,349 @@
+{
+  "generatedAt": "2026-12-04T05:58:22+05:30",
+  "api": "http://127.0.0.1:8000",
+  "otp": "123456",
+  "notes": {
+    "CALL_OPEN": "slot starts 2026-12-04T06:03:00+05:30; Home shows CALL_OPEN until 90 minutes after that. Re-run to refresh.",
+    "DELIVERED": "shows for 2 days after the run",
+    "LAB_UNPAID": "the 30-minute hold is stretched to 7 days",
+    "CALL_BOOKED": "two days on, or the next day a doctor works when that day has no slots"
+  },
+  "patients": [
+    {
+      "key": "NEW",
+      "mobile": "9800010001",
+      "name": "Kabir Malhotra",
+      "expected": "NEW (onboarding)",
+      "stage": "BLOOD_TEST_NEEDED",
+      "nextScreen": "ONBOARDING",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "EMPTY",
+      "mobile": "9800010002",
+      "name": "Ishita Bansal",
+      "expected": "EMPTY (BLOOD_TEST_NEEDED)",
+      "stage": "BLOOD_TEST_NEEDED",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "BLOOD_TEST_NEEDED",
+      "mobile": "9800010003",
+      "name": "Rohan Kapoor",
+      "expected": "BLOOD_TEST_NEEDED",
+      "stage": "BLOOD_TEST_NEEDED",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "BOOK_BLOOD_TEST",
+      "mobile": "9800010004",
+      "name": "Meera Iyer",
+      "expected": "BOOK_BLOOD_TEST",
+      "stage": "BOOK_BLOOD_TEST",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "LAB_UNPAID",
+      "mobile": "9800010005",
+      "name": "Arjun Sethi",
+      "expected": "LAB_UNPAID",
+      "stage": "LAB_UNPAID",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "TEST_BOOKED",
+      "mobile": "9800010006",
+      "name": "Naina Chopra",
+      "expected": "TEST_BOOKED",
+      "stage": "TEST_BOOKED",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "WAITING_FOR_REPORT",
+      "mobile": "9800010007",
+      "name": "Vikram Rao",
+      "expected": "WAITING_FOR_REPORT",
+      "stage": "WAITING_FOR_REPORT",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "UNDER_REVIEW",
+      "mobile": "9800010008",
+      "name": "Ananya Desai",
+      "expected": "UNDER_REVIEW",
+      "stage": "UNDER_REVIEW",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "NOT_APPROVED",
+      "mobile": "9800010009",
+      "name": "Siddharth Nair",
+      "expected": "NOT_APPROVED",
+      "stage": "NOT_APPROVED",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "note": "Your thyroid result needs a repeat test before a consultation. Our team will call you to arrange it."
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "BOOK_CONSULTATION_UNPAID",
+      "mobile": "9800010010",
+      "name": "Pooja Agarwal",
+      "expected": "BOOK_CONSULTATION (unpaid)",
+      "stage": "BOOK_CONSULTATION",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "paid": false
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "BOOK_CONSULTATION_PAID",
+      "mobile": "9800010011",
+      "name": "Aditya Verma",
+      "expected": "BOOK_CONSULTATION (paid)",
+      "stage": "BOOK_CONSULTATION",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "paid": true
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "CALL_BOOKED",
+      "mobile": "9800010012",
+      "name": "Kavya Menon",
+      "expected": "CALL_BOOKED",
+      "stage": "CALL_BOOKED",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "appointment": {
+          "id": "40",
+          "startsAt": "2026-12-07T10:00:00+05:30",
+          "doctorName": "Dr. Ananya Iyer",
+          "visitType": "FIRST",
+          "joinOpensAt": "2026-12-07T09:50:00+05:30"
+        }
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "CALL_OPEN",
+      "mobile": "9800010013",
+      "name": "Rahul Khanna",
+      "expected": "CALL_OPEN",
+      "stage": "CALL_OPEN",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "appointment": {
+          "id": "41",
+          "startsAt": "2026-12-04T06:03:00+05:30",
+          "doctorName": "Dr. Ananya Iyer",
+          "visitType": "FIRST",
+          "joinOpensAt": "2026-12-04T05:53:00+05:30"
+        }
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "AFTER_CALL",
+      "mobile": "9800010014",
+      "name": "Sneha Pillai",
+      "expected": "AFTER_CALL",
+      "stage": "AFTER_CALL",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "appointment": {
+          "id": "42",
+          "startsAt": "2026-12-03T07:14:00+05:30",
+          "doctorName": "Dr. Ananya Iyer",
+          "visitType": "FIRST",
+          "joinOpensAt": "2026-12-03T07:04:00+05:30"
+        }
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "PAYMENT_DUE_MEDICINES",
+      "mobile": "9800010015",
+      "name": "Karan Bhatia",
+      "expected": "PAYMENT_DUE (medicines)",
+      "stage": "PAYMENT_DUE",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "payFor": "MEDICINES"
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "PAYMENT_DUE_PLAN",
+      "mobile": "9800010016",
+      "name": "Riya Saxena",
+      "expected": "PAYMENT_DUE (plan)",
+      "stage": "PAYMENT_DUE",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "payFor": "PLAN"
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "PAYMENT_DUE_PLAN_LINK",
+      "mobile": "9800010017",
+      "name": "Nikhil Joshi",
+      "expected": "PAYMENT_DUE (plan, payment link)",
+      "stage": "PAYMENT_DUE",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "payFor": "PLAN",
+        "payUrl": "http://localhost:3001/pay/plink_mock_b015da6a7fa54b"
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "PRESCRIPTION_SENT",
+      "mobile": "9800010018",
+      "name": "Tara Mukherjee",
+      "expected": "PRESCRIPTION_SENT",
+      "stage": "PRESCRIPTION_SENT",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "ON_THE_WAY",
+      "mobile": "9800010019",
+      "name": "Dev Arora",
+      "expected": "ON_THE_WAY",
+      "stage": "ON_THE_WAY",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "order": {
+          "id": "13",
+          "status": "DISPATCHED",
+          "expectedAt": "2026-12-07T05:58:16+05:30"
+        }
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "DELIVERED",
+      "mobile": "9800010020",
+      "name": "Aisha Qureshi",
+      "expected": "DELIVERED",
+      "stage": "DELIVERED",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {
+        "order": {
+          "id": "14",
+          "deliveredAt": "2026-12-04T05:58:17+05:30"
+        }
+      },
+      "otp": "123456"
+    },
+    {
+      "key": "IN_CARE",
+      "mobile": "9800010021",
+      "name": "Manav Gupta",
+      "expected": "IN_CARE",
+      "stage": "IN_CARE",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "SWITCH_A",
+      "mobile": "9800010022",
+      "name": "Neha Sharma",
+      "expected": "SWITCH_A (IN_CARE)",
+      "stage": "IN_CARE",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "SWITCH_B",
+      "mobile": "9800010023",
+      "name": "Amit Sharma",
+      "expected": "SWITCH_B (IN_CARE)",
+      "stage": "IN_CARE",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    },
+    {
+      "key": "DELETE_ME",
+      "mobile": "9800010024",
+      "name": "Farhan Siddiqui",
+      "expected": "DELETE_ME (IN_CARE)",
+      "stage": "IN_CARE",
+      "nextScreen": "DASHBOARD",
+      "ok": true,
+      "seedError": null,
+      "detail": {},
+      "otp": "123456"
+    }
+  ]
+}
