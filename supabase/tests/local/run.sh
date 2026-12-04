@@ -40,3 +40,4 @@ echo "API on http://127.0.0.1:8000 (log: $WORK/api.log)"
 [ "$1" = "--serve" ] && exit 0
 PSQL_URL="$DB_POOLER_URL" PATH="$PG:$PATH" python3 -u "$REPO/supabase/tests/medicine_flow_journey.py"
 PSQL_URL="$DB_POOLER_URL" PATH="$PG:$PATH" python3 -u "$REPO/supabase/tests/doctor_portal_journey.py"
+PSQL_URL="$DB_POOLER_URL" PATH="$PG:$PATH" python3 -u "$REPO/supabase/tests/account_deletion_journey.py"
