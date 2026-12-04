@@ -6,9 +6,18 @@
  *   GET   /api/admin/doctors               every doctor, active first
  *   POST  /api/admin/doctors               a new doctor -> the doctor (409 with a message if the number is taken)
  *   PATCH /api/admin/doctors/:id           any field but the mobile, and { active } -> the doctor
+ *   GET   /api/admin/doctors/:id/signature the signature picture on file, as a Blob (admin only)
+ *   POST  /api/admin/uploads               multipart { file, kind: "photo" | "signature" } -> { url }: a staff photo's
+ *                                          public link, or a signature's private path
+ * A doctor's hours from the Doctors page: doctorPortalService's availability calls with the doctor's id.
  */
 
-import { apiRequest, listFrom, type ApiEnvelope } from "@/lib/http/apiClient";
+import {
+  apiFile,
+  apiRequest,
+  listFrom,
+  type ApiEnvelope,
+} from "@/lib/http/apiClient";
 import type {
   AdminDoctor,
   DoctorChanges,
@@ -70,4 +79,25 @@ export async function updateDoctor(
     { method: "PATCH", body: changes },
   );
   return body.data as AdminDoctor;
+}
+
+export function getDoctorSignature(id: number): Promise<Blob> {
+  return apiFile(`/api/admin/doctors/${id}/signature`);
+}
+
+/** A staff photo (its public link, for the cards sent to patients) or a doctor's signature (a private path). */
+export async function uploadStaffPicture(
+  file: File,
+  kind: "photo" | "signature",
+): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("kind", kind);
+  const body = await apiRequest<ApiEnvelope<{ url?: string }>>(
+    "/api/admin/uploads",
+    { method: "POST", body: form },
+  );
+  if (!body.data?.url)
+    throw new Error("The picture did not upload. Try again.");
+  return body.data.url;
 }

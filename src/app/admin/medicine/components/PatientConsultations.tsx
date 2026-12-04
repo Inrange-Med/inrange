@@ -15,7 +15,11 @@ import DatePicker from "@/components/ui/DatePicker";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useApiResource } from "@/hooks/useApiResource";
 import { useNow } from "@/hooks/useNow";
-import { combineDateAndTime, toApiDate } from "@/lib/format/dateTime";
+import {
+  combineDateAndTime,
+  shortDate,
+  toApiDate,
+} from "@/lib/format/dateTime";
 import { errorMessage } from "@/lib/http/apiClient";
 import { listDoctors } from "@/services/adminService";
 import {
@@ -141,6 +145,14 @@ function SlotForm({
             ))}
           </select>
         </label>
+      )}
+      {!moving && data.followUpFrom && (
+        // the 25-day rule binds the patient and their salesperson (3 Dec 2026 call); the team may book sooner
+        <p className={adminStyles.muted}>
+          They and their salesperson can book from{" "}
+          {shortDate(combineDateAndTime(data.followUpFrom, "12:00"))}. You can
+          book earlier if the doctor needs to see them sooner.
+        </p>
       )}
       <div className={formStyles.field}>
         <span className={formStyles.label} aria-hidden="true">

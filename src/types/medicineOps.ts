@@ -178,6 +178,11 @@ export type HistoryEntry = {
 };
 
 export type OpsPatient = {
+  /**
+   * The first day the patient and their salesperson may book the next consultation for (25 days after the last,
+   * 3 Dec 2026 call), while it is still to come; null when any day will do. The team may still book earlier.
+   */
+  followUpFrom?: string | null;
   patient: {
     id: string;
     name: string;
@@ -367,6 +372,23 @@ export type Salesperson = {
   /** plans they sold that the patient has paid for, and those still waiting for payment */
   plansSold: number;
   plansWaiting: number;
+} & SalespersonCard;
+
+/**
+ * The "meet your counsellor" card their patients are sent (3 Dec 2026 call). null is not filled in. `photoUrl` is
+ * an absolute https link or a site path starting with "/".
+ */
+export type SalespersonCard = {
+  photoUrl: string | null;
+  /** "Leads patient counselling at inrange" */
+  title: string | null;
+  /** years of experience: "7+" */
+  experience: string | null;
+  /** "1,000+" */
+  patientsServed: string | null;
+  /** how they work, a short paragraph */
+  about: string | null;
+  helpsWith: string[];
 };
 
 /** One of the patient's consultations, as admin sees it. */

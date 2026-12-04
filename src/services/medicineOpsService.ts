@@ -45,8 +45,9 @@
  *   POST  /api/admin/patients/:id/lab/bookings             { addressId, collectionDate, slotId, person } holds a time (admin)
  *   POST  /api/admin/lab-bookings/:id/payment-link|paid|move|cancel   (admin)
  *   GET   /api/admin/salespeople                           the sales team, best first, with each one's numbers (admin)
- *   POST  /api/admin/salespeople                           { fullName, mobile? } -> the list (admin)
- *   PATCH /api/admin/salespeople/:id                       any of { fullName, mobile, active, rank } -> the list (admin)
+ *   POST  /api/admin/salespeople                           { fullName, mobile?, ...card } -> the list (admin)
+ *   PATCH /api/admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads, ...card }
+ *                                                          -> the list (admin); card: the counsellor card's details
  */
 
 import { apiRequest, listFrom, type ApiEnvelope } from "@/lib/http/apiClient";
@@ -74,6 +75,7 @@ import type {
   OrderMove,
   SalesForm,
   Salesperson,
+  SalespersonCard,
   TaskOutcome,
   UnmatchedLine,
 } from "@/types/medicineOps";
@@ -543,10 +545,9 @@ export async function listSalespeople(): Promise<Salesperson[]> {
   );
 }
 
-export async function addSalesperson(input: {
-  fullName: string;
-  mobile: string;
-}): Promise<Salesperson[]> {
+export async function addSalesperson(
+  input: { fullName: string; mobile: string } & Partial<SalespersonCard>,
+): Promise<Salesperson[]> {
   return listFrom<Salesperson>(
     await apiRequest("/api/admin/salespeople", { method: "POST", body: input }),
     "salespeople",
@@ -556,10 +557,11 @@ export async function addSalesperson(input: {
 export async function updateSalesperson(
   id: string,
   changes: Partial<
-    Pick<Salesperson, "fullName" | "active" | "newLeads"> & {
-      mobile: string;
-      rank: number;
-    }
+    Pick<Salesperson, "fullName" | "active" | "newLeads"> &
+      SalespersonCard & {
+        mobile: string;
+        rank: number;
+      }
   >,
 ): Promise<Salesperson[]> {
   return listFrom<Salesperson>(
