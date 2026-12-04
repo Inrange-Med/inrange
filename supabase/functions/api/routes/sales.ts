@@ -69,7 +69,7 @@ export async function customer(x: Ctx, patientId: number) {
   const [p] = await sql`
     select pu.id, pu.mobile, ${name} as name, pp.salesperson_id
     from users pu left join patient_profiles pp on pp.user_id = pu.id
-    where pu.id = ${patientId} and pu.role = 'PATIENT' ${mine(x)}`;
+    where pu.id = ${patientId} and pu.role = 'PATIENT' and pu.deleted_at is null ${mine(x)}`;
   return p ?? fail(404, "That lead was not found.");
 }
 
@@ -161,7 +161,7 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
     -- the status is the last one marked; a remark alone does not change it
     left join lateral (select u.call_status, u.reason, u.follow_up_on, u.created_at from lead_updates u
       where u.patient_id = pu.id and u.call_status is not null order by u.created_at desc limit 1) ls on true
-    where pu.role = 'PATIENT' ${mine(x)} ${by}
+    where pu.role = 'PATIENT' and pu.deleted_at is null ${mine(x)} ${by}
       ${opts.only ? sql`and pu.id = ${opts.only}` : sql``}
       ${q ? sql`and (lower(${name}) like ${`%${q}%`} or pu.mobile like ${`%${q}%`})` : sql``}
     -- a follow-up that is due first, then a call coming up, then the newest

@@ -29,8 +29,14 @@ accountRoutes.post("/patient/account/delete", async (c) => {
     if (!user) fail(404, "This account was not found.", "NOT_FOUND");
     if (user.deleted_at) return user.deleted_at;
 
+    // as when an admin cancels (routes/ops.ts): the doctor's time opens again while it is still to come
+    await tx`update doctor_slots set status = 'Available', held_by = null, held_until = null
+             where id in (select slot_id from appointments where patient_id = ${me.id} and status = 'Booked')
+               and (slot_date + start_time) > (now() at time zone 'Asia/Kolkata')`;
     await tx`update appointments set status = 'Cancelled'
              where patient_id = ${me.id} and status = 'Booked'`;
+    // nothing more goes to a number that is no longer theirs
+    await tx`update patient_messages set status = 'SKIPPED', skip_reason = 'Account deleted' where patient_id = ${me.id} and status = 'QUEUED'`;
     // an address a blood test booking, cart or order points at is part of a kept record (and invoices need the
     // place of supply): its personal parts are scrubbed and the city, state and pincode stay. Every other
     // saved address is deleted outright.
