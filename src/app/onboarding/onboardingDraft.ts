@@ -58,7 +58,8 @@ export function draftFrom(
     otherText:
       answers?.conditions?.find((condition) => condition.code === "OTHER")
         ?.otherText ?? "",
-    consents: answers?.consents ?? [],
+    // nothing given yet: call recording starts ticked (3 Dec 2026 call), the patient can untick it
+    consents: answers?.consents?.length ? answers.consents : ["RECORDING"],
     hasRecentReport: null,
   };
 }

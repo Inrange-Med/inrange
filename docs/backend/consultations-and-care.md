@@ -49,11 +49,17 @@ Leave out slots held by another patient's open checkout.
 {
   "success": true,
   "data": [
-    { "SlotId": 300, "StartTime": "09:30", "EndTime": "10:00", "Status": "Available" },
-    { "SlotId": 301, "StartTime": "10:00", "EndTime": "10:30", "Status": "Available" }
+    { "SlotId": 300, "StartTime": "09:40", "EndTime": "10:00", "Status": "Available" },
+    { "SlotId": 301, "StartTime": "10:00", "EndTime": "10:20", "Status": "Available" }
   ]
 }
 ```
+
+Slots are 20 minutes (3 Dec 2026 call; they were 30), built from the doctor's hours and never over a time already
+taken. A follow-up is for a day 25 days or more after the last consultation (`lib/booking.ts`): an earlier day
+answers no times, and `PUT /schedule/book`, the reschedule and a `CONSULTATION_FEE` checkout refuse it with "The next
+consultation can be booked from 29 Dec." `GET /api/eligibility` answers that day as `followUpFrom` (null when any
+day will do), and the booking page starts there. Details: sales-and-coach.md, "3 Dec 2026 call".
 
 ### PUT `/api/schedule/book` (exists)
 
@@ -78,7 +84,7 @@ doctor. Release the old slot and take the new one in one transaction.
 {
   "success": true,
   "message": "Appointment moved",
-  "data": { "AppointmentId": 341, "DoctorId": 7, "SlotDate": "2026-11-03", "StartTime": "17:30:00", "EndTime": "18:00:00", "Status": "Booked" }
+  "data": { "AppointmentId": 341, "DoctorId": 7, "SlotDate": "2026-11-03", "StartTime": "17:20:00", "EndTime": "17:40:00", "Status": "Booked" }
 }
 ```
 
@@ -199,6 +205,12 @@ On 404 the chat opens empty and says "Earlier messages are not shown here yet."
   and the backend uses up that consultation. With `consultationPaid: false` (the own-report path) the
   chosen slot goes to checkout as `CONSULTATION_FEE` with `referenceId` = the slot id
   (payments-razorpay.md); the backend books it once paid.
+- **The video room stays open** (3 Dec 2026 call): the slot is the doctor's 20 minutes, then the counsellor carries
+  on in the same call, about an hour in all. Nothing closes the room at the slot's end: only the doctor's End (or an
+  admin's cancel). Join stays on the patient's screens, and the doctor's page shows the call open, for 90 minutes
+  from the start, so anyone who drops can rejoin. Recording: the Join screen's "Record this call" starts ticked when
+  the patient agreed to recording at sign-up (`recordCalls` on `GET /api/patient/profile`); their choice there, sent
+  as `?record=1|0`, is the one relied on for the call.
 - **Socket.** Please stamp `sentAt` on every message emitted (the app stamps the arrival time when
   it is missing).
 - **Not proposed:** cancelling a consultation (the design has no cancel action for consultations).

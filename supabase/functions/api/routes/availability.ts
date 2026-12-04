@@ -3,9 +3,10 @@
 //   PUT  /doctor/availability  { weekly }     replaces the weekly hours
 //   PUT  /doctor/days-off/:date               marks a day off
 //   DELETE /doctor/days-off/:date             works that day again
-// Slots come from these on demand (routes/care.ts prepareSlots). A change removes only open future
-// slots, so they are made again from the new hours; booked and held times are never touched, and the
-// answer says how many consultations stay booked outside the new hours.
+// Slots come from these on demand (routes/care.ts prepareSlots), 20 minutes each (lib/booking.ts SLOT_MINUTES;
+// the hours themselves are set in half hours). A change removes only open future slots, so they are made again
+// from the new hours; booked and held times are never touched, and the answer says how many consultations stay
+// booked outside the new hours.
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
@@ -73,10 +74,14 @@ async function current(doctorId: number) {
   };
 }
 
-/** Open future slots go, so the next look at those days makes them from the new hours. */
+/**
+ * Open future slots go, so the next look at those days makes them from the new hours. A time a cancelled
+ * consultation still points to stays (appointments.slot_id has no cascade, so deleting it would fail the save).
+ */
 const clearOpenSlots = (doctorId: number, day?: string) => sql`
-  delete from doctor_slots where doctor_id = ${doctorId} and status = 'Available'
-    and slot_date >= ${todayIST()}::date ${day ? sql`and slot_date = ${day}::date` : sql``}`;
+  delete from doctor_slots s where s.doctor_id = ${doctorId} and s.status = 'Available'
+    and s.slot_date >= ${todayIST()}::date ${day ? sql`and s.slot_date = ${day}::date` : sql``}
+    and not exists (select 1 from appointments a where a.slot_id = s.id)`;
 
 availabilityRoutes.get("/doctor/availability", async (c) => ok(c, await current(await doctorFor(c))));
 

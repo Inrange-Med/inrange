@@ -2,7 +2,7 @@
 
 /**
  * The consultation room for both roles. Before joining: a camera and microphone check (and, for the
- * patient, one unticked box: may this call be recorded), then Join now,
+ * patient, one box: may this call be recorded, ticked when they agreed to recording at sign-up), then Join now,
  * which asks the backend for the 100ms room (GET /api/video/appointments/:id/join) and embeds it
  * full screen. The doctor's call opens in its own tab (doctor portal v2), so for the doctor Leave and End
  * both end on "Finish the prescription in your other tab" with Close this tab; the patient's Leave goes
@@ -21,7 +21,9 @@ import {
 } from "@/services/videoConsultationService";
 import type { VideoRoom } from "@/types/appointment";
 import { errorMessage } from "@/lib/http/apiClient";
+import { useApiResource } from "@/hooks/useApiResource";
 import { useSessionUser } from "@/hooks/useSessionUser";
+import { getMyProfile } from "@/services/patientProfileService";
 import { signInHrefFor } from "@/lib/navigation/signInReturn";
 import { homePathFor } from "@/lib/session/authSession";
 import Wordmark from "@/components/ui/Wordmark";
@@ -52,8 +54,15 @@ export default function ConsultationRoom({
   const [joinError, setJoinError] = useState<string | null>(null);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [loadedLink, setLoadedLink] = useState<string | null>(null);
-  // the patient's yes to recording, asked each call and never assumed
-  const [record, setRecord] = useState(false);
+  // the patient's yes to recording, asked each call. It starts at yes when they agreed to recording at sign-up
+  // (3 Dec 2026 call), else no; their choice here is the one relied on for this call (a pre-ticked sign-up box is
+  // a weak consent under the DPDP Act 2023; counsel to confirm). A profile that does not load leaves it at no.
+  const profile = useApiResource(
+    status === "PATIENT" ? "patient-profile" : null,
+    getMyProfile,
+  );
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const record = chosen ?? profile.data?.recordCalls ?? false;
   const home = homePathFor(isDoctor ? "DOCTOR" : "PATIENT");
   // each dashboard's first section: the doctor's Today, the patient's Home
   const homeLabel = isDoctor ? "Today" : "Home";
@@ -125,7 +134,7 @@ export default function ConsultationRoom({
           home={home}
           onJoin={join}
           record={isDoctor ? undefined : record}
-          onRecord={setRecord}
+          onRecord={setChosen}
         />
       )}
 

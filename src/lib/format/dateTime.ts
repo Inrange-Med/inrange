@@ -164,14 +164,24 @@ export function spokenDay(date: Date) {
   return `${weekdayLongFormat.format(date)} ${shortDate(date.toISOString())}`;
 }
 
-/** A video call opens 10 minutes before its start and stays open for its length. */
+/**
+ * How long a call stays open from its start, at the least (3 Dec 2026 call): the slot is the doctor's 20 minutes,
+ * then the counsellor carries on in the same call, about an hour in all, so Join stays to rejoin after a drop.
+ * The backend keeps the room open the same 90 minutes (routes/consultations.ts) until the doctor ends it.
+ */
+export const CALL_OPEN_MINUTES = 90;
+
+/** A video call opens 10 minutes before its start and stays open 90 minutes from it (longer for a longer slot). */
 export const isCallJoinable = (
   iso: string,
   durationMinutes: number,
   now: number,
 ) => {
   const start = new Date(iso).getTime();
-  return now >= start - 10 * 6e4 && now <= start + durationMinutes * 6e4;
+  return (
+    now >= start - 10 * 6e4 &&
+    now <= start + Math.max(durationMinutes, CALL_OPEN_MINUTES) * 6e4
+  );
 };
 
 /** "2026-10-28": the India date of an instant, the date format every backend endpoint takes. */

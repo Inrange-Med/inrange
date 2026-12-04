@@ -9,6 +9,9 @@
   on "To do": a new lead to call (within 30 minutes of sign-up; after that the row says Late), a follow-up that
   is due, a call today or tomorrow (with Join on the row), a sale to close, a sales form to fill in. A row opens
   the lead's own page (LeadPage). On top: the day's count (new leads, calls, links sent, payments), 1 Dec 2026.
+  3 Dec 2026 call ("give a filter for every part"): under the search, one dropdown per column (Nano plan, blood
+  test, consultation, sales call), how many leads they leave, and one Clear. Leads the team put through without the
+  Nano plan have their own tab. Filters and the tab stay in the address, so Back from a lead finds the list as it was.
 */
 
 import { useDeferredValue, useState } from "react";
@@ -33,12 +36,12 @@ import {
   bloodTestWords,
   callDue,
   callWhen,
-  hasStatus,
+  FILTERS,
   inView,
   nanoWords,
   nextAction,
+  passes,
   REASON_WORDS,
-  STATUS_FILTERS,
   STATUS_WORDS,
   VIEWS,
   type View,
@@ -46,6 +49,7 @@ import {
 import surfaceStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 import s from "@/components/ui/styles/StaffPanels.module.css";
 import p from "./LeadPage.module.css";
+import b from "./LeadsBoard.module.css";
 
 export default function LeadsBoard({
   admin = false,
@@ -68,17 +72,23 @@ export default function LeadsBoard({
         ? "all"
         : "todo";
   const seller = admin ? (params.get("seller") ?? "") : "";
-  const status = params.get("status") ?? "";
-  const put = (name: string, value: string) => {
+  // the filters set, by their key ("status" is the sales call, as before)
+  const filters = Object.fromEntries(
+    FILTERS.map((f) => [f.key, params.get(f.key) ?? ""]),
+  );
+  const filtering = FILTERS.some((f) => filters[f.key]);
+  const put = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(name, value);
-    else next.delete(name);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
     router.replace(next.size ? `${pathname}?${next}` : pathname, {
       scroll: false,
     });
   };
-  const setView = (value: View) => put("view", value);
-  const setSeller = (value: string) => put("seller", value);
+  const setView = (value: View) => put({ view: value });
+  const setSeller = (value: string) => put({ seller: value });
   const leads = useApiResource(`leads-${q}-${seller}`, () =>
     listLeads(q, seller),
   );
@@ -99,7 +109,7 @@ export default function LeadsBoard({
 
   const all = leads.data ?? [];
   const shown = all.filter(
-    (lead) => inView(lead, view) && hasStatus(lead, status),
+    (lead) => inView(lead, view) && passes(lead, filters),
   );
   const late = all.filter((lead) => callDue(lead)?.late).length;
   const today = days.data?.[0];
@@ -174,18 +184,6 @@ export default function LeadsBoard({
           aria-label="Find a lead by name or mobile"
           onChange={(e) => setQuery(e.target.value)}
         />
-        <select
-          className={s.input}
-          value={status}
-          aria-label="Status"
-          onChange={(e) => put("status", e.target.value)}
-        >
-          {STATUS_FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </select>
         {admin && (
           <select
             className={s.input}
@@ -205,6 +203,45 @@ export default function LeadsBoard({
           </select>
         )}
       </div>
+      <div className={b.filters}>
+        {FILTERS.map((f) => (
+          <label key={f.key} className={b.filter}>
+            {f.label}
+            <select
+              className={s.input}
+              value={filters[f.key]}
+              data-set={Boolean(filters[f.key])}
+              onChange={(e) => put({ [f.key]: e.target.value })}
+            >
+              <option value="">Any</option>
+              {f.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      {leads.data && (
+        <p className={b.count}>
+          <span role="status">
+            <span className="num">{shown.length}</span>{" "}
+            {shown.length === 1 ? "lead" : "leads"}
+          </span>
+          {filtering && (
+            <button
+              type="button"
+              className={surfaceStyles.textBtn}
+              onClick={() =>
+                put(Object.fromEntries(FILTERS.map((f) => [f.key, ""])))
+              }
+            >
+              Clear
+            </button>
+          )}
+        </p>
+      )}
       {leads.error && !leads.data ? (
         <ErrorNotice message={leads.error} onRetry={leads.reload} />
       ) : !leads.data ? (
@@ -213,13 +250,15 @@ export default function LeadsBoard({
         <p className={surfaceStyles.empty}>
           {q
             ? "No lead matches that."
-            : all.length === 0
-              ? admin
-                ? "No leads here."
-                : "No leads yet. New ones come here by themselves."
-              : view === "todo"
-                ? "Nothing to do right now. See All."
-                : "None in this list."}
+            : filtering
+              ? "No lead matches these filters."
+              : all.length === 0
+                ? admin
+                  ? "No leads here."
+                  : "No leads yet. New ones come here by themselves."
+                : view === "todo"
+                  ? "Nothing to do right now. See All."
+                  : "None in this list."}
         </p>
       ) : (
         <div className={p.tableWrap}>

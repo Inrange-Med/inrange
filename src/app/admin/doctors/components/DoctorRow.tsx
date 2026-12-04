@@ -1,9 +1,9 @@
 "use client";
 
 /*
-  One doctor on the roster: name, specialisation, registration number, mobile, fee, hours, upcoming
-  consultations and whether they are active. Deactivate and Reactivate ask once, in place. A
-  deactivated doctor keeps their booked consultations; their open times are removed.
+  One doctor on the roster: photo, name, specialisation, registration number, mobile, fee, hours, upcoming
+  consultations and whether they are active. Edit, Hours (their working hours), and Deactivate or Reactivate, which
+  asks once, in place. A deactivated doctor keeps their booked consultations; their open times are removed.
 */
 
 import { useState } from "react";
@@ -22,10 +22,12 @@ import adminStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 export default function DoctorRow({
   doctor,
   onEdit,
+  onHours,
   onSaved,
 }: {
   doctor: AdminDoctor;
   onEdit: () => void;
+  onHours: () => void;
   onSaved: (doctor: AdminDoctor) => void;
 }) {
   const toast = useToast();
@@ -59,7 +61,11 @@ export default function DoctorRow({
   return (
     <li className={adminStyles.prow}>
       <span className={adminStyles.pwho}>
-        <Avatar name={doctor.fullName} size={36} />
+        <Avatar
+          name={doctor.fullName}
+          src={doctor.photoUrl || null}
+          size={36}
+        />
         <span>
           <span className={adminStyles.pname}>
             <strong>{doctor.fullName}</strong>
@@ -151,6 +157,13 @@ export default function DoctorRow({
             onClick={onEdit}
           >
             Edit
+          </button>
+          <button
+            type="button"
+            className={adminStyles.textBtn}
+            onClick={onHours}
+          >
+            Hours
           </button>
           <button
             type="button"

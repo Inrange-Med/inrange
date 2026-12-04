@@ -91,35 +91,55 @@ export type ReviewQueue = {
   labSimulation: boolean;
 };
 
-export type AdminDoctor = {
-  id: number;
-  mobile: string;
-  fullName: string;
-  specialization: string;
-  qualification: string;
-  registrationNo: string;
-  experience: string;
-  languages: string[];
-  about: string;
-  consultationFeeRupees: number | null;
-  active: boolean;
-  /** True until the doctor sets their own hours from their dashboard. */
-  usesDefaultHours: boolean;
-  upcomingConsultations: number;
-};
-
-/** The profile fields an admin may change (everything but the mobile). */
+/**
+ * The profile fields an admin may change (everything but the mobile): the client's doctor onboarding form (3 Dec
+ * 2026 call). Email, home address and signature are the team's only, never shown to patients; the photo is drawn on
+ * cards sent to patients. "" is empty.
+ */
 export type DoctorDetails = {
   fullName: string;
   specialization: string;
   qualification: string;
   registrationNo: string;
+  /** the medical council that registered them */
+  council: string;
+  /** years of experience, as the doctor gave it ("12 years") */
   experience: string;
   languages: string[];
+  /** the short bio */
   about: string;
   consultationFeeRupees: number | null;
+  email: string;
+  homeAddress: string;
+  clinicName: string;
+  clinicAddress: string;
+  clinicPincode: string;
+  /** an absolute https link (an upload gives one) or a site path starting with "/" */
+  photoUrl: string;
+  /** social media links, as typed */
+  socials: string;
+  /** "1,000+", as the doctor gave it */
+  patientsTreated: string;
 };
 
-export type NewDoctor = DoctorDetails & { mobile: string };
+export type AdminDoctor = DoctorDetails & {
+  id: number;
+  mobile: string;
+  active: boolean;
+  /** True until the doctor or admin sets their own hours. */
+  usesDefaultHours: boolean;
+  upcomingConsultations: number;
+  /** a signature picture is on file (it opens only for admin) */
+  hasSignature: boolean;
+};
 
-export type DoctorChanges = Partial<DoctorDetails> & { active?: boolean };
+/** `signatureUrl`: the private path an upload gave, sent only with a new signature. */
+export type NewDoctor = DoctorDetails & {
+  mobile: string;
+  signatureUrl?: string;
+};
+
+export type DoctorChanges = Partial<DoctorDetails> & {
+  active?: boolean;
+  signatureUrl?: string;
+};

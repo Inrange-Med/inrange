@@ -36,13 +36,15 @@
 //   GET   /admin/coaches                               the coaches (admin)
 //   POST  /admin/coaches                               { fullName, mobile } (admin)
 //   GET   /admin/salespeople                           the sales team, best first, with each one's numbers (admin)
-//   POST  /admin/salespeople                           { fullName, mobile? } joins at the bottom of the ranking (admin)
-//   PATCH /admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads } (admin)
+//   POST  /admin/salespeople                           { fullName, mobile?, ...card } joins at the bottom of the ranking (admin)
+//   PATCH /admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads, ...card } (admin)
+//                                                      card: { photoUrl, title, experience, patientsServed, about, helpsWith },
+//                                                      the "meet your counsellor" card their patients are sent
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { TransactionSql } from "postgres";
 import { sql } from "../lib/db.ts";
-import { body, fail, intParam, ok } from "../lib/http.ts";
+import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
 import { type AuthUser, type Desk, DESKS, requireDesk, requireUser, works } from "../lib/auth.ts";
 import { nextWorkingMorning } from "../lib/hours.ts";
 import * as flow from "../lib/medicineFlow.ts";
@@ -57,12 +59,13 @@ import { ist, lineOf, lineView } from "../lib/prescriptions.ts";
 import { packsFor } from "../lib/medicineSearch.ts";
 import { onPlan as hasPlan, pendingPlan, startPlan } from "../lib/pharmacy.ts";
 import * as careTeam from "../lib/careTeam.ts";
-import { bookAppointment } from "../lib/booking.ts";
+import { bookAppointment, followUpFrom } from "../lib/booking.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
 import { endRoom, hmsLive, recordingLink } from "../integrations/hms.ts";
 import * as payLinks from "../lib/paymentLinks.ts";
 import { coaching } from "./coach.ts";
+import { photoLink } from "./admin.ts";
 
 export const opsRoutes = new Hono();
 
@@ -402,8 +405,12 @@ opsRoutes.get("/admin/medicine/patients/:patientId", async (c) => {
   const priced = await Promise.all(carts.map((k) => priceCart(sql, k as never)));
   // a coach never sees a sale: who sold it, what was paid and how are admin's alone (23 Nov 2026 call)
   const isAdmin = me.role === "ADMIN";
-  const [side, links] = await Promise.all([coaching(p.id, plan?.starts_raw ?? null), me.role === "ADMIN" ? payLinks.linksFor(p.id) : Promise.resolve([])]);
+  const [side, links, from] = await Promise.all([coaching(p.id, plan?.starts_raw ?? null),
+    me.role === "ADMIN" ? payLinks.linksFor(p.id) : Promise.resolve([]), followUpFrom(sql, p.id)]);
   return ok(c, {
+    // when the patient and their salesperson may book the next consultation for (lib/booking.ts, 25 days after the
+    // last); the team may still book earlier. null when any day will do.
+    followUpFrom: from && from > todayIST() ? from : null,
     patient: { id: String(p.id), name: p.name, mobile: p.mobile, plan: plan?.name ?? null, planEndsAt: plan?.ends ?? null,
       // how the plan they are on was sold and paid for
       planSale: plan && isAdmin ? { startedAt: plan.starts, salesperson: sold?.salesperson ?? null, coachPreference: sold?.coach_preference ?? null,
@@ -1037,13 +1044,27 @@ const salespeople = () => sql`
     (select count(*) from plan_recommendations r where r.salesperson_id = s.id and exists (
       select 1 from subscriptions b where b.user_id = r.patient_id and b.plan_id = r.plan_id and b.created_at >= r.created_at))::int as "plansSold",
     (select count(*) from plan_recommendations r where r.salesperson_id = s.id and not exists (
-      select 1 from subscriptions b where b.user_id = r.patient_id and b.created_at >= r.created_at))::int as "plansWaiting"
+      select 1 from subscriptions b where b.user_id = r.patient_id and b.created_at >= r.created_at))::int as "plansWaiting",
+    -- the "meet your counsellor" card their patients are sent (3 Dec 2026 call)
+    s.photo_url as "photoUrl", s.title, s.experience, s.patients_served as "patientsServed", s.about, s.helps_with as "helpsWith"
   from salespeople s order by s.active desc, s.rank, s.id`;
 
 opsRoutes.get("/admin/salespeople", async (c) => {
   await consults(c); // a booking names the salesperson on the call
   return ok(c, await salespeople());
 });
+
+type CardInput = { photoUrl?: unknown; title?: unknown; experience?: unknown; patientsServed?: unknown; about?: unknown; helpsWith?: unknown };
+/** The card's details that were sent (empty clears one); "helps with" is a list, or one line split at its commas. */
+function cardFields(b: CardInput) {
+  const line = (v: unknown, max: number) => (v === undefined ? undefined : String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max) || null);
+  const tags = b.helpsWith === undefined ? undefined
+    : (Array.isArray(b.helpsWith) ? b.helpsWith : String(b.helpsWith ?? "").split(","))
+      .map((t) => String(t).trim().replace(/\s+/g, " ").slice(0, 40)).filter(Boolean).slice(0, 8);
+  const f = { photo_url: photoLink(b.photoUrl), title: line(b.title, 80), experience: line(b.experience, 20),
+    patients_served: line(b.patientsServed, 20), about: line(b.about, 600), helps_with: tags };
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined));
+}
 
 const salesName = (raw: unknown) => String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
 /** "" and null mean no number; anything else must be a 10-digit Indian mobile. */
@@ -1092,15 +1113,17 @@ async function salesLogin(tx: TransactionSql, s: { id: number; user_id: number |
 
 opsRoutes.post("/admin/salespeople", async (c) => {
   await admin(c);
-  const b = await body<{ fullName?: unknown; mobile?: unknown }>(c);
+  const b = await body<{ fullName?: unknown; mobile?: unknown } & CardInput>(c);
   const fullName = salesName(b.fullName);
   if (fullName.length < 2) fail(400, "Add the salesperson's full name.");
   const mobile = salesMobile(b.mobile);
+  const card = cardFields(b);
   await sql.begin(async (tx) => {
     const [s] = await tx`
       insert into salespeople (full_name, mobile, rank) values (${fullName}, ${mobile}, (select coalesce(max(rank), 0) + 1 from salespeople))
       on conflict (lower(full_name)) do nothing returning id, user_id`;
     if (!s) fail(409, "Someone with that name is on the list already.");
+    if (Object.keys(card).length) await tx`update salespeople set ${tx(card)} where id = ${s.id}`;
     await salesLogin(tx, s as never, fullName, mobile);
   });
   return ok(c, await salespeople(), mobile ? `${fullName} added. They sign in with this number.` : `${fullName} added. Add a mobile number so they can sign in.`);
@@ -1109,12 +1132,14 @@ opsRoutes.post("/admin/salespeople", async (c) => {
 opsRoutes.patch("/admin/salespeople/:id", async (c) => {
   await admin(c);
   const id = intParam(c.req.param("id"), "salesperson");
-  const b = await body<{ fullName?: unknown; mobile?: unknown; active?: unknown; rank?: unknown; newLeads?: unknown }>(c);
+  const b = await body<{ fullName?: unknown; mobile?: unknown; active?: unknown; rank?: unknown; newLeads?: unknown } & CardInput>(c);
+  const card = cardFields(b);
   await sql.begin(async (tx) => {
     const [s] = await tx`select * from salespeople where id = ${id} for update`;
     if (!s) fail(404, "That salesperson was not found.");
     // new sign-ups go to them by themselves (lib/leads.ts)
     if (typeof b.newLeads === "boolean") await tx`update salespeople set new_leads = ${b.newLeads} where id = ${id}`;
+    if (Object.keys(card).length) await tx`update salespeople set ${tx(card)} where id = ${id}`;
     if (b.fullName !== undefined) {
       const fullName = salesName(b.fullName);
       if (fullName.length < 2) fail(400, "Add the salesperson's full name.");

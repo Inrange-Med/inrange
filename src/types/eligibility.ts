@@ -36,4 +36,9 @@ export type Eligibility = {
   /** the blood tests are paid for and the collection is still to book (pay first, then book) */
   labCredit: boolean;
   updatedAt: string | null;
+  /**
+   * The first day the next consultation can be booked for (YYYY-MM-DD), while it is still to come: 25 days after
+   * the last one (3 Dec 2026 call). null when any day will do (always before the first consultation).
+   */
+  followUpFrom: string | null;
 };

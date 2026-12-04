@@ -3,9 +3,11 @@
 /*
   /admin/doctors: the roster, active doctors first. "Add doctor" opens the form above the list;
   Edit opens the same form in place of that doctor's row. A saved doctor replaces their row at once.
+  Hours opens their working hours in place of the row; a doctor just added goes straight there, since
+  the next thing they need is their hours (3 Dec 2026 call).
 */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "@phosphor-icons/react";
 import ErrorNotice from "@/components/ui/ErrorNotice";
 import LoadingSkeleton from "@/components/ui/LoadingSkeleton";
@@ -14,6 +16,7 @@ import { useApiResource } from "@/hooks/useApiResource";
 import { listDoctors } from "@/services/adminService";
 import type { AdminDoctor } from "@/types/admin";
 import DoctorForm from "./DoctorForm";
+import DoctorHours from "./DoctorHours";
 import DoctorRow from "./DoctorRow";
 import adminStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 
@@ -23,14 +26,24 @@ const rosterOrder = (a: AdminDoctor, b: AdminDoctor) =>
 export default function DoctorsView() {
   const doctors = useApiResource("admin-doctors", listDoctors);
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  const [hoursFor, setHoursFor] = useState<number | null>(null);
 
-  const saved = (doctor: AdminDoctor) => {
+  const saved = (doctor: AdminDoctor, created = false) => {
     const others = (doctors.data ?? []).filter(
       (entry) => entry.id !== doctor.id,
     );
     doctors.setData([...others, doctor]);
     setEditing(null);
+    if (created) setHoursFor(doctor.id);
   };
+
+  // a doctor just added can sit far down the list: their hours come into view
+  useEffect(() => {
+    if (hoursFor)
+      document
+        .getElementById(`doctor-hours-${hoursFor}`)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [hoursFor]);
 
   const list = [...(doctors.data ?? [])].sort(rosterOrder);
 
@@ -100,7 +113,25 @@ export default function DoctorsView() {
                 </div>
                 <ul className={adminStyles.plist}>
                   {list.map((doctor) =>
-                    editing === doctor.id ? (
+                    hoursFor === doctor.id ? (
+                      <li
+                        key={doctor.id}
+                        id={`doctor-hours-${doctor.id}`}
+                        className={`${adminStyles.item} ${adminStyles.editing}`}
+                      >
+                        <strong className={adminStyles.name}>
+                          Hours for {doctor.fullName}
+                        </strong>
+                        <DoctorHours
+                          doctor={doctor}
+                          onSaved={() => {
+                            setHoursFor(null);
+                            doctors.reload();
+                          }}
+                          onClose={() => setHoursFor(null)}
+                        />
+                      </li>
+                    ) : editing === doctor.id ? (
                       <li
                         key={doctor.id}
                         className={`${adminStyles.item} ${adminStyles.editing}`}
@@ -118,7 +149,14 @@ export default function DoctorsView() {
                       <DoctorRow
                         key={doctor.id}
                         doctor={doctor}
-                        onEdit={() => setEditing(doctor.id)}
+                        onEdit={() => {
+                          setHoursFor(null);
+                          setEditing(doctor.id);
+                        }}
+                        onHours={() => {
+                          setEditing(null);
+                          setHoursFor(doctor.id);
+                        }}
                         onSaved={saved}
                       />
                     ),

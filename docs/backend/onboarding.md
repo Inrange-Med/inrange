@@ -44,7 +44,7 @@ step at a time**, so accept a partial body. Every body carries `step` (1 to 8) a
 | 5    | Weight         | `{ "step": 5, "mobile": "9876543210", "weightKg": 82.6 }`                                                                                                                                                                             | yes (one decimal; lb converted to kg). The baseline weight.                                                                                                                                                                             |
 | 6    | Tried before   | `{ "step": 6, "mobile": "9876543210", "weightLossExperience": ["SELF_DIET", "PROGRAMME"] }`                                                                                                                                           | **New.** Codes: `FIRST_TIME`, `SELF_DIET`, `PROGRAMME`, `DOCTOR_MEDS`, `SURGERY`. `FIRST_TIME` is never combined with another.                                                                                                          |
 | 7    | Conditions     | `{ "step": 7, "mobile": "9876543210", "noConditions": false, "conditions": [{ "code": "T2D" }, { "code": "OTHER", "otherText": "Asthma" }] }`                                                                                         | **New.** Codes: `T2D`, `PREDIABETES`, `BP`, `PCOS`, `THYROID`, `FATTY_LIVER`, `LIPIDS`, `SLEEP_APNOEA`, `HEART`, `KIDNEY`, `OTHER`. "None of these" is `{ "noConditions": true, "conditions": [] }`. Saving replaces the previous list. |
-| 8    | Consent        | `{ "step": 8, "mobile": "9876543210", "consents": [{ "type": "TERMS", "version": "2026-09", "accepted": true }, { "type": "PRIVACY", ... }, { "type": "HEALTH_DATA", ... }, { "type": "TELECONSULT", ... }, { "type": "AI", ... }] }` | **New.** See Notes, consent storage.                                                                                                                                                                                                    |
+| 8    | Consent        | `{ "step": 8, "mobile": "9876543210", "consents": [{ "type": "TERMS", "version": "2026-12", "accepted": true }, { "type": "PRIVACY", ... }, { "type": "HEALTH_DATA", ... }, { "type": "TELECONSULT", ... }, { "type": "RECORDING", ... }] }` | **New.** See Notes, consent storage.                                                                                                                                                                                                    |
 
 Response: `{ "success": true, "message": "Saved", "data": { "currentStep": 4 } }` (only a 2xx is
 needed).
@@ -137,10 +137,10 @@ which is also the right starting content. Keep the codes `FIRST_TIME` (never com
         "required": true
       },
       {
-        "type": "AI",
-        "title": "Call transcription",
-        "line": "An AI scribe drafts your doctor's notes from your video calls.",
-        "more": "If you agree, ...",
+        "type": "RECORDING",
+        "title": "Call recording",
+        "line": "Record my video consultations so my care team can watch them again.",
+        "more": "Before each call you are asked again, ...",
         "required": false
       }
     ]
@@ -240,8 +240,14 @@ mobile, consents, consentVersion, source: "free-check" }`, called when they tap 
   Check steps 6 to 8 were saved and the four required consents are active, else 400 with a message.
   Suggested work: mark onboarding done (so `verify-otp` answers `nextScreen: "DASHBOARD"`), record
   `weightKg` as the first weight log (source `ONBOARDING`), work out BMI.
-- **Consent storage.** `TERMS`, `PRIVACY`, `HEALTH_DATA` and `TELECONSULT` are required; `AI` (an AI
-  scribe transcribing video calls) is optional and present only when ticked. A missing type means not
-  given or withdrawn. Store one row per consent: `userId`, `consentType`, `version`, `acceptedAt`
+- **Consent storage.** `TERMS`, `PRIVACY`, `HEALTH_DATA` and `TELECONSULT` are required; `RECORDING`
+  (call recording) and `WHATSAPP` are optional and present only when ticked. A missing type means not
+  given or withdrawn.
+- **Call recording, not the AI scribe (3 Dec 2026 call).** The `AI` consent is gone (rows given to it stay on
+  record and are revoked at the next step-8 save). `RECORDING` is shown first among the optional consents, on the
+  free check and in question 8, and starts ticked; the patient can untick it. Version `2026-12`. With it the Join
+  screen's "Record this call" starts ticked for each call (`recordCalls` on `GET /api/patient/profile`), and the
+  patient can still say no for that call. A pre-ticked box is a weak consent under the DPDP Act 2023, which asks
+  for a clear affirmative action: the per-call yes on the Join screen is the one relied on. Counsel to confirm. Store one row per consent: `userId`, `consentType`, `version`, `acceptedAt`
   (server time), `revokedAt` (null while active). When a later step-8 save omits an active type, set
   its `revokedAt` instead of deleting it. `version` is `consentVersion` from config (bundled: `2026-09`).

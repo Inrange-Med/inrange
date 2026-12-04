@@ -63,7 +63,7 @@ export const experienceToggled = (experience: string[], code: string) =>
 
 /** The consent wording, shared by onboarding and the free check's last step. Bump the version when
     the wording changes: a consent given to older wording is asked again. */
-export const CONSENT_VERSION = "2026-11";
+export const CONSENT_VERSION = "2026-12";
 
 export const CONSENTS: ConsentText[] = [
   {
@@ -95,11 +95,14 @@ export const CONSENTS: ConsentText[] = [
     required: true,
   },
   {
-    // a separate, optional choice (DPDP Act 2023): recording a call is not the same as having an AI process it
-    type: "AI",
-    title: "Call transcription",
-    line: "An AI scribe drafts your doctor's notes from your video calls.",
-    more: "If you agree, your video calls are transcribed so an AI scribe can draft the notes. Your doctor reads, corrects and signs every note, and nothing reaches your record without them. If you say no, nothing about your care changes: your doctor writes the notes themselves.",
+    // 3 Dec 2026 call: the AI scribe is gone; call recording is the first optional choice and starts ticked on the
+    // free check and in onboarding; the patient can untick it. A pre-ticked box is a weak consent under the DPDP Act 2023,
+    // which asks for a clear affirmative action: it only starts each call's Join screen question at yes, and the
+    // yes relied on is the one given there, for that call. Counsel to confirm.
+    type: "RECORDING",
+    title: "Call recording",
+    line: "Record my video consultations so my care team can watch them again.",
+    more: "Before each call you are asked again, and you can say no for that call. Only your care team can watch a recording, and it is kept for 15 days. If you say no, nothing about your care changes.",
     required: false,
   },
   {
@@ -113,7 +116,7 @@ export const CONSENTS: ConsentText[] = [
   },
 ];
 
-/** The consents care needs (all but the optional AI scribe). */
+/** The consents care needs (all but the optional call recording and WhatsApp). */
 export const REQUIRED_CONSENTS = CONSENTS.filter((c) => c.required).map(
   (c) => c.type,
 );

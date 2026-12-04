@@ -42,6 +42,7 @@ function toPatientProfile(raw: RawProfile): PatientProfile {
     whatsappReminders: Boolean(raw.whatsappReminders),
     emailReminders: Boolean(raw.emailReminders),
     consentGiven: Boolean(raw.consentGiven),
+    recordCalls: Boolean(raw.recordCalls),
   };
 }
 

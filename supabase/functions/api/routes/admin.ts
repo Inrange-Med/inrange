@@ -5,16 +5,23 @@
 //   POST  /admin/lab-bookings/:id/simulate    { event: SAMPLE_COLLECTED | REPORT_READY } dry runs only (labSimulation)
 //   GET   /admin/doctors                      every doctor, with their mobile, status and hours
 //   POST  /admin/doctors                      { mobile, fullName, specialization, qualification, registrationNo,
-//                                               experience?, languages?, about?, consultationFeeRupees? }
+//                                               council?, experience?, languages?, about?, consultationFeeRupees?,
+//                                               email?, homeAddress?, clinicName?, clinicAddress?, clinicPincode?,
+//                                               photoUrl?, signatureUrl?, socials?, patientsTreated? }
 //   PATCH /admin/doctors/:doctorId            any of the fields above except mobile, and { active }
-// A doctor's hours are set by the doctor (routes/availability.ts; an admin may pass ?doctorId=).
+//   GET   /admin/doctors/:doctorId/signature  the signature picture on file (admin only; never shown to patients)
+//   POST  /admin/uploads                      multipart { file, kind: "photo" | "signature" } -> { url }: a staff photo
+//                                             (a public link: it is drawn on cards sent to patients) or a doctor's
+//                                             signature (a private path for signatureUrl, never a link)
+// A doctor's hours are set by the doctor, or by admin on the Doctors page (routes/availability.ts, ?doctorId=).
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
 import { requireDesk, requireUser } from "../lib/auth.ts";
 import { setEligibility } from "../lib/eligibility.ts";
-import { signedUrl } from "../lib/storage.ts";
+import { downloadFile, signedUrl, uploadFile } from "../lib/storage.ts";
+import { MIME, sniff } from "../lib/fileCheck.ts";
 import { bookingQuery, refreshFromLab, simulateLab, toLabBooking } from "./labs.ts";
 import { env } from "../lib/env.ts";
 import { redcliffeLive } from "../integrations/redcliffe.ts";
@@ -173,10 +180,28 @@ adminRoutes.post("/admin/reviews/:patientId", async (c) => {
 
 type DoctorInput = Partial<{
   mobile: string; fullName: string; specialization: string; qualification: string; registrationNo: string;
-  experience: string; languages: string[]; about: string; consultationFeeRupees: number | null; active: boolean;
+  council: string; experience: string; languages: string[]; about: string; consultationFeeRupees: number | null;
+  active: boolean; email: string; homeAddress: string; clinicName: string; clinicAddress: string; clinicPincode: string;
+  photoUrl: string; signatureUrl: string; socials: string; patientsTreated: string;
 }>;
 
 const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
+/** An optional detail: empty clears it. */
+const optional = (v: unknown, max: number) => {
+  const t = text(v, max);
+  return t === undefined ? undefined : t || null;
+};
+
+/**
+ * A photo drawn on the cards sent to patients: an absolute https link (an upload here gives one), or a site path
+ * starting with "/" (a portrait already on the site). Anything else is refused. Shared with the sales team (routes/ops.ts).
+ */
+export function photoLink(v: unknown): string | null | undefined {
+  const link = optional(v, 500);
+  if (link && !/^https:\/\/\S+$/.test(link) && !/^\/[^/\s]\S*$/.test(link))
+    fail(400, "The photo needs a link starting with https://, or a site path starting with /.");
+  return link;
+}
 
 function doctorFields(input: DoctorInput, creating: boolean) {
   const f = {
@@ -184,15 +209,30 @@ function doctorFields(input: DoctorInput, creating: boolean) {
     specialization: text(input.specialization, 120),
     qualification: text(input.qualification, 200),
     registration_no: text(input.registrationNo, 60),
+    council: optional(input.council, 120),
     experience: text(input.experience, 60),
     about: text(input.about, 1000),
     languages: Array.isArray(input.languages) ? input.languages.map((l) => String(l).trim()).filter(Boolean).slice(0, 8) : undefined,
     consultation_fee_rupees: input.consultationFeeRupees === null ? null
       : input.consultationFeeRupees === undefined ? undefined : Number(input.consultationFeeRupees),
     active: typeof input.active === "boolean" ? input.active : undefined,
+    // 3 Dec 2026 call, the client's doctor onboarding form. Email, home address and signature are the team's only.
+    email: typeof input.email === "string" ? optional(input.email.toLowerCase(), 120) : undefined,
+    home_address: optional(input.homeAddress, 300),
+    clinic_name: optional(input.clinicName, 120),
+    practice_address: optional(input.clinicAddress, 300),
+    clinic_pincode: optional(input.clinicPincode, 6),
+    photo_url: photoLink(input.photoUrl),
+    // only a path POST /admin/uploads gave, never a link from elsewhere; sent only with a new picture
+    signature_url: text(input.signatureUrl, 60) || undefined,
+    socials: optional(input.socials, 500),
+    patients_treated: optional(input.patientsTreated, 40),
   };
   if (f.consultation_fee_rupees != null && (!Number.isInteger(f.consultation_fee_rupees) || f.consultation_fee_rupees < 0))
     fail(400, "The fee is a whole number of rupees.");
+  if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email)) fail(400, "That email does not look right.");
+  if (f.clinic_pincode && !/^[1-9]\d{5}$/.test(f.clinic_pincode)) fail(400, "The clinic pincode is 6 digits.");
+  if (f.signature_url && !/^[0-9a-f-]{36}\.(png|jpg)$/.test(f.signature_url)) fail(400, "Upload the signature again.");
   if (creating) {
     if (!f.full_name) fail(400, "Add the doctor's full name.");
     if (!f.registration_no) fail(400, "Add the medical council registration number.");
@@ -202,8 +242,9 @@ function doctorFields(input: DoctorInput, creating: boolean) {
 }
 
 const doctorSelect = () => sql`
-  select d.id, u.mobile, d.full_name, d.specialization, d.qualification, d.registration_no, d.experience,
-    d.languages, d.about, d.consultation_fee_rupees, d.active,
+  select d.id, u.mobile, d.full_name, d.specialization, d.qualification, d.registration_no, d.council, d.experience,
+    d.languages, d.about, d.consultation_fee_rupees, d.active, d.email, d.home_address, d.clinic_name, d.practice_address,
+    d.clinic_pincode, d.photo_url, d.signature_url is not null as has_signature, d.socials, d.patients_treated,
     not exists (select 1 from doctor_hours h where h.doctor_id = d.id) as uses_default_hours,
     (select count(*)::int from appointments a join doctor_slots s on s.id = a.slot_id
       where a.doctor_id = d.id and a.status in ('Booked', 'InProgress') and s.slot_date >= ${todayIST()}::date) as upcoming
@@ -211,9 +252,12 @@ const doctorSelect = () => sql`
 
 const toDoctor = (d: Record<string, unknown>) => ({
   id: d.id, mobile: d.mobile, fullName: d.full_name, specialization: d.specialization ?? "",
-  qualification: d.qualification ?? "", registrationNo: d.registration_no ?? "", experience: d.experience ?? "",
-  languages: d.languages ?? [], about: d.about ?? "", consultationFeeRupees: d.consultation_fee_rupees ?? null,
-  active: d.active, usesDefaultHours: d.uses_default_hours, upcomingConsultations: d.upcoming,
+  qualification: d.qualification ?? "", registrationNo: d.registration_no ?? "", council: d.council ?? "",
+  experience: d.experience ?? "", languages: d.languages ?? [], about: d.about ?? "",
+  consultationFeeRupees: d.consultation_fee_rupees ?? null, active: d.active, usesDefaultHours: d.uses_default_hours,
+  upcomingConsultations: d.upcoming, email: d.email ?? "", homeAddress: d.home_address ?? "", clinicName: d.clinic_name ?? "",
+  clinicAddress: d.practice_address ?? "", clinicPincode: d.clinic_pincode ?? "", photoUrl: d.photo_url ?? "",
+  hasSignature: Boolean(d.has_signature), socials: d.socials ?? "", patientsTreated: d.patients_treated ?? "",
 });
 
 adminRoutes.get("/admin/doctors", async (c) => {
@@ -237,6 +281,7 @@ adminRoutes.post("/admin/doctors", async (c) => {
     if (existing?.role === "DOCTOR") fail(409, "This number is already a doctor.");
     if (existing?.role === "COACH") fail(409, "This number belongs to a health coach.");
     if (existing?.role === "SALES") fail(409, "This number belongs to a salesperson.");
+    if (existing?.role === "OPS") fail(409, "This number belongs to someone on the operations team.");
     if (existing?.has_profile) fail(409, "This number already belongs to a patient. Use another number for the doctor.");
     const [u] = existing
       ? await tx`update users set role = 'DOCTOR', full_name = ${fields.full_name as string}, onboarding_completed = true
@@ -259,10 +304,53 @@ adminRoutes.patch("/admin/doctors/:doctorId", async (c) => {
   if (Object.keys(fields).length) {
     await sql`update doctors set ${sql(fields)} where id = ${id}`;
     if (fields.full_name) await sql`update users set full_name = ${fields.full_name as string} where id = ${id}`;
-    // a doctor taken off the rota keeps their booked consultations; their open times go
+    // a doctor taken off the rota keeps their booked consultations; their open times go (not one a cancelled
+    // consultation still points to: appointments.slot_id has no cascade)
     if (fields.active === false)
-      await sql`delete from doctor_slots where doctor_id = ${id} and status = 'Available' and slot_date >= ${todayIST()}::date`;
+      await sql`delete from doctor_slots s where s.doctor_id = ${id} and s.status = 'Available' and s.slot_date >= ${todayIST()}::date
+                and not exists (select 1 from appointments a where a.slot_id = s.id)`;
   }
   const [d] = await sql`${doctorSelect()} where d.id = ${id}`;
   return ok(c, toDoctor(d), "Saved");
+});
+
+adminRoutes.get("/admin/doctors/:doctorId/signature", async (c) => {
+  await requireAdmin(c);
+  const [d] = await sql`select signature_url from doctors where id = ${intParam(c.req.param("doctorId"), "doctor")}`;
+  const file = d?.signature_url ? await downloadFile("staff-signatures", d.signature_url) : null;
+  if (!file) return fail(404, "There is no signature on file.");
+  return c.body(file.body!, 200, {
+    "Content-Type": String(d.signature_url).endsWith(".png") ? "image/png" : "image/jpeg",
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+});
+
+const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * A picture for a staff profile (3 Dec 2026 call): a photo for a doctor or a salesperson, drawn on cards sent to
+ * patients, so it lands in the public-read staff-photos bucket and its link is its address; or a doctor's signature,
+ * which lands in the private staff-signatures bucket and is answered as a path, never a link. JPEG or PNG only, read
+ * from the file's own bytes.
+ */
+adminRoutes.post("/admin/uploads", async (c) => {
+  await requireAdmin(c);
+  let form: Record<string, string | File>;
+  try {
+    form = (await c.req.parseBody()) as Record<string, string | File>;
+  } catch {
+    return fail(422, "Send the picture as a file upload.");
+  }
+  const file = form.file;
+  if (!(file instanceof File)) return fail(422, "Choose a picture.");
+  if (file.size > MAX_PICTURE_BYTES) fail(422, "The picture is over 5 MB. Choose a smaller one.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const kind = sniff(bytes);
+  if (kind !== "png" && kind !== "jpg") return fail(422, "Choose a JPEG or PNG picture.");
+  const signature = form.kind === "signature";
+  const bucket = signature ? "staff-signatures" : "staff-photos";
+  const path = `${crypto.randomUUID()}.${kind}`;
+  await uploadFile(bucket, path, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[kind] }), MIME[kind]);
+  return ok(c, { url: signature ? path : `${env.supabaseUrl}/storage/v1/object/public/${bucket}/${path}` }, "Uploaded");
 });
