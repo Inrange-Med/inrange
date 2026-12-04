@@ -3,6 +3,7 @@
 import { sql } from "./db.ts";
 import { isTestMobile } from "./env.ts";
 import { nextWorking } from "./hours.ts";
+import { leadGuide } from "./notices.ts";
 
 export const CALL_WITHIN_MIN = 30;
 
@@ -11,6 +12,8 @@ export const callBy = (created: Date) => new Date(nextWorking(created).getTime()
 
 /** Gives a patient who has just signed up to a salesperson. Test numbers go only to test salespeople, real to real. */
 export async function assignNewLead(userId: number, mobile: string) {
+  // the range assessment guide on WhatsApp, 30 minutes on (3 Dec 2026 call), whether or not anyone takes the lead
+  await leadGuide(userId).catch((e) => console.error("lead guide", (e as Error).message));
   const test = isTestMobile(mobile);
   const team = await sql`
     select s.id, s.full_name, s.mobile from salespeople s

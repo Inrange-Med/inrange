@@ -4,6 +4,7 @@
 // Doctors can only opt out here; everything else they do in the app. docs/backend/whatsapp.md, "Replies".
 import { sql } from "./db.ts";
 import { ist, whenWords } from "./hours.ts";
+import { callBy } from "./leads.ts";
 import { ACKS, type Action, SKIP_REASONS } from "./messages.ts";
 import * as flow from "./medicineFlow.ts";
 import { replyList, replyText } from "./notify.ts";
@@ -48,6 +49,15 @@ export async function handleReply(r: Reply): Promise<string> {
         where patient_id = ${r.userId} and action is null and (received_at at time zone 'Asia/Kolkata')::date = ${today}::date`;
       if (first.n <= 1) await ack(words(ACKS.FREE_TEXT, due));
       outcome = "Passed to the care team";
+    } else if (code === "CALLBACK") {
+      // "Call me back" on the range assessment guide: a follow-up due on the day of the call in their salesperson's
+      // list (routes/sales.ts puts due follow-ups first), as if the salesperson had marked it; within 30 minutes of
+      // working time, as a new lead is
+      const due = callBy(new Date());
+      await sql`insert into lead_updates (patient_id, author_name, call_status, remark, follow_up_on)
+                values (${r.userId}, 'WhatsApp', 'FOLLOW_UP', 'Tapped "Call me back" on the range assessment guide', ${ist(due).date})`;
+      await ack(words(ACKS.CALLBACK, due));
+      outcome = "Asked for a call back";
     } else if (code === "CLEAR") {
       await ack(ACKS.CLEAR);
       outcome = "All clear";
