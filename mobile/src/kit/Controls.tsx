@@ -1,6 +1,7 @@
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { RoundButton } from "./Choice";
 import { Text } from "./Text";
 import { color, font, radius, space, TAP } from "./theme";
@@ -123,7 +124,7 @@ export function Facts({ items }: { items: { label: string; value: string }[] }) 
 export function SheetBody({ children }: { children: ReactNode }) {
   const { height } = useWindowDimensions();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView behavior="padding">
       <ScrollView style={{ maxHeight: height * 0.72 }} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
@@ -142,5 +143,6 @@ const styles = StyleSheet.create({
   stepValue: { minWidth: 24, textAlign: "center", fontFamily: font.semibold, fontVariant: ["tabular-nums"] },
   facts: { gap: space.md },
   fact: { gap: 2 },
-  sheetBody: { gap: space.md, paddingBottom: space.sm },
+  // room on the right so the scroll bar never sits on a field's border (seen in Health profile)
+  sheetBody: { gap: space.md, paddingBottom: space.sm, paddingRight: 6 },
 });

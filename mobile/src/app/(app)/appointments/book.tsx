@@ -46,7 +46,8 @@ export default function BookConsultation() {
     await bookSlot({ slotId: Number(slot.id), consultationType: "Virtual", reason });
     const at = new Date(slot.at);
     router.dismissTo("/");
-    Alert.alert(`Booked for ${spokenDay(at)}, ${clockTime(at)}`);
+    // a title with a message: a title-only Android dialog shows an empty white band
+    Alert.alert("Consultation booked", `${spokenDay(at)}, ${clockTime(at)}. Join opens 10 minutes before.`);
   };
 
   const content = () => {

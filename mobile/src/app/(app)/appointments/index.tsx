@@ -203,7 +203,7 @@ function ChangeTime({ appointment, onMoved }: { appointment: Appointment; onMove
     }
     const at = new Date(slot.at);
     onMoved();
-    Alert.alert(`Moved to ${spokenDay(at)}, ${clockTime(at)}`);
+    Alert.alert("Consultation moved", `Now ${spokenDay(at)}, ${clockTime(at)}. Join opens 10 minutes before.`);
   };
 
   return (

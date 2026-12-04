@@ -1,0 +1,43 @@
+appId: com.inrangemed.app
+name: Every records, care and profile screen opens (uses IN_CARE)
+---
+- runFlow: _sign-in.yaml
+- tapOn: "Records"
+- takeScreenshot: t01-records
+- tapOn: "Prescriptions"
+- waitForAnimationToEnd
+- takeScreenshot: t02-prescriptions
+- back
+- tapOn: "Lab reports"
+- waitForAnimationToEnd
+- takeScreenshot: t03-labreports
+- back
+- tapOn: "Payments"
+- waitForAnimationToEnd
+- takeScreenshot: t04-payments
+- back
+- tapOn: "Profile"
+- waitForAnimationToEnd
+- takeScreenshot: t05-profile
+- tapOn: "Personal details"
+- waitForAnimationToEnd
+- takeScreenshot: t06-personal
+- back
+- tapOn: "Health profile"
+- waitForAnimationToEnd
+- takeScreenshot: t07-health
+- back
+- scrollUntilVisible:
+    element: "Reminders"
+- tapOn: "Reminders"
+- waitForAnimationToEnd
+- takeScreenshot: t08-reminders
+- back
+- tapOn: "Privacy and security"
+- waitForAnimationToEnd
+- takeScreenshot: t09-privacy
+- back
+- tapOn: "Help and support"
+- waitForAnimationToEnd
+- takeScreenshot: t10-help
+- back
