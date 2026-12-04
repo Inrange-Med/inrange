@@ -14,8 +14,9 @@ import { expireHolds } from "./labs.ts";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
-import { body, fail, intParam, ok } from "../lib/http.ts";
+import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
 import { requirePatient } from "../lib/auth.ts";
+import { followUpFrom } from "../lib/booking.ts";
 import { setEligibility } from "../lib/eligibility.ts";
 import { signedUrl, uploadFile } from "../lib/storage.ts";
 import { checkFile, MIME, sha256 } from "../lib/fileCheck.ts";
@@ -25,7 +26,8 @@ export const patientRoutes = new Hono();
 // ---------- onboarding ----------
 
 // bumped with the frontend's (src/lib/onboarding/answerLists.ts) whenever a wording changes
-const CONSENT_VERSION = "2026-11";
+// (2026-12: call recording in place of the AI scribe, 3 Dec 2026 call)
+const CONSENT_VERSION = "2026-12";
 const REQUIRED_CONSENTS = ["TERMS", "PRIVACY", "HEALTH_DATA", "TELECONSULT"];
 export const EXPERIENCES = [
   { code: "FIRST_TIME", label: "This is my first real attempt" },
@@ -56,8 +58,13 @@ const CONSENTS = [
     more: "Only the people treating you can see your health details. Every time a doctor opens your record, it is logged.", required: true },
   { type: "TELECONSULT", title: "Consultation by video", line: "Under India's Telemedicine Practice Guidelines 2020.",
     more: "Your doctor may decide a video consultation is not enough and ask you to see someone in person. InRange is not for emergencies: call 112.", required: true },
-  { type: "AI", title: "Call transcription", line: "An AI scribe drafts your doctor's notes from your video calls.",
-    more: "If you agree, your video calls are transcribed so an AI scribe can draft the notes. Your doctor reads, corrects and signs every note, and nothing reaches your record without them. If you say no, nothing about your care changes: your doctor writes the notes themselves.", required: false },
+  // 3 Dec 2026 call: the AI scribe is gone (a consent given to it earlier stays on record, and drops at the next
+  // consent save); call recording comes first of the optional ones, ticked for the patient, who can untick it.
+  // A pre-ticked box is a weak consent under the DPDP Act 2023 (it asks for a clear affirmative action): this one only
+  // starts the Join screen's question at yes, and the yes relied on is the one given there, for each call
+  // (routes/care.ts). Counsel to confirm.
+  { type: "RECORDING", title: "Call recording", line: "Record my video consultations so my care team can watch them again.",
+    more: "Before each call you are asked again, and you can say no for that call. Only your care team can watch a recording, and it is kept for 15 days. If you say no, nothing about your care changes.", required: false },
   // optional (DPDP Act 2023 and WhatsApp's opt-in rule): without it nothing goes to WhatsApp, and the app shows everything
   { type: "WHATSAPP", title: "Updates on WhatsApp", line: "Updates about my care from inrange on WhatsApp: bookings, blood tests, any prescription, orders and reminders.",
     more: "inrange messages you from its WhatsApp number about your bookings and the link to join, your blood tests and report, any prescription your doctor writes, your order's progress, and the reminders you choose. Messages never name a medicine, a diagnosis or a price: those stay in the app. Reply STOP at any time, or turn it off in your profile.", required: false },
@@ -296,6 +303,8 @@ patientRoutes.get("/patient/profile", async (c) => {
     whatsappReminders: consents.some((x) => x.consent_type === "WHATSAPP"),
     emailReminders: reminders.emailReminders ?? false,
     consentGiven: privacy.consentGiven ?? consents.some((x) => x.consent_type === "HEALTH_DATA"),
+    // the sign-up's call recording consent: the Join screen's question starts at yes with it (routes/care.ts)
+    recordCalls: consents.some((x) => x.consent_type === "RECORDING"),
   });
 });
 
@@ -411,6 +420,7 @@ patientRoutes.get("/eligibility", async (c) => {
   const me = await requirePatient(c);
   await expireHolds(me.id);
   const [e] = await sql`select * from eligibility where user_id = ${me.id}`;
+  const from = await followUpFrom(sql, me.id);
   // an active plan covers follow-ups ("Doctor review every 14 days, included"), so Book skips checkout
   const [{ covered }] = await sql`
     select exists (select 1 from subscriptions where user_id = ${me.id} and status = 'Active' and ends_at > now())
@@ -424,6 +434,9 @@ patientRoutes.get("/eligibility", async (c) => {
     // the blood tests are paid for and the collection is still to book
     labCredit: Boolean(e?.lab_credit),
     updatedAt: e?.updated_at ?? null,
+    // the first day the next consultation may be booked for, while it is still to come (lib/booking.ts: 25 days
+    // after the last); null when any day will do
+    followUpFrom: from && from > todayIST() ? from : null,
   });
 });
 

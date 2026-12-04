@@ -50,9 +50,13 @@ type Row = Record<string, any>;
 export type ConsultationState = "UPCOMING" | "CALL_OPEN" | "TO_WRITE" | "TO_SEND" | "SENT" | "NO_CALL" | "CANCELLED";
 
 const MIN = 60_000;
-/** The call opens 10 minutes before the start (as the patient's Join), and stays open an hour past the end. */
+/**
+ * The call opens 10 minutes before the start (as the patient's Join) and stays open 90 minutes from the start: the
+ * slot is the doctor's 20 minutes, then the counsellor carries on in the same call, about an hour in all (3 Dec 2026
+ * call). Only the doctor's End closes it sooner.
+ */
 const OPENS_BEFORE = 10 * MIN;
-const OPEN_AFTER_END = 60 * MIN;
+const OPEN_FOR = 90 * MIN;
 /** "Do this now" looks back this far for prescriptions not written or not sent. */
 const WAITING_DAYS = 60;
 
@@ -95,12 +99,11 @@ const rowsSelect = (doctorId: number) => sql`
 
 const pdfCurrent = (r: Row) => Boolean(r.pdf_made_at && (!r.saved_at || new Date(r.saved_at) <= new Date(r.pdf_made_at)));
 
-/** The call can be joined: from 10 minutes before the start until it ends (at most an hour past the end). */
+/** The call can be joined: from 10 minutes before the start until the doctor ends it (at most 90 minutes from the start). */
 export function callOpenOf(r: Row, now = Date.now()) {
   if (r.status === "Cancelled" || r.status === "Completed" || r.ended_at) return false;
   const start = new Date(r.starts_at).getTime();
-  const end = new Date(r.ends_at ?? r.starts_at).getTime();
-  return now >= start - OPENS_BEFORE && now <= end + OPEN_AFTER_END;
+  return now >= start - OPENS_BEFORE && now <= start + OPEN_FOR;
 }
 
 export function stateOf(r: Row, now = Date.now()): ConsultationState {
