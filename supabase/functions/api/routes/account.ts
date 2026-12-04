@@ -2,7 +2,8 @@
 //   POST /api/patient/account/delete   { confirm: "DELETE" } -> { data: { deletedAt } }
 // Kept, because the law requires them (medical records and invoices): prescriptions, consultation notes,
 // lab bookings and results, payments, consents and the audit log, now under "Deleted account" and a
-// tombstone number. Erased: name, email, mobile, saved addresses, weight log, progress photos (files too),
+// tombstone number (an address those records use keeps only city, state and pincode). Erased: name, email,
+// mobile, saved addresses, weight log, progress photos (files too),
 // lead details and every session. Upcoming consultations are cancelled; the care team gets a task to stop
 // any open lab booking or medicine order and to purge the kept records when their retention ends.
 import { Hono } from "hono";
@@ -30,7 +31,16 @@ accountRoutes.post("/patient/account/delete", async (c) => {
 
     await tx`update appointments set status = 'Cancelled'
              where patient_id = ${me.id} and status = 'Booked'`;
-    await tx`delete from addresses where user_id = ${me.id}`;
+    // an address a blood test booking, cart or order points at is part of a kept record (and invoices need the
+    // place of supply): its personal parts are scrubbed and the city, state and pincode stay. Every other
+    // saved address is deleted outright.
+    await tx`delete from addresses a where a.user_id = ${me.id}
+             and not exists (select 1 from lab_bookings b where b.address_id = a.id)
+             and not exists (select 1 from medicine_carts k where k.address_id = a.id)
+             and not exists (select 1 from medicine_orders o where o.address_id = a.id)`;
+    await tx`update addresses set full_name = null, line1 = 'Address removed', line2 = null, landmark = null,
+               latitude = null, longitude = null, eloc = null, is_default = false
+             where user_id = ${me.id}`;
     await tx`delete from weight_logs where user_id = ${me.id}`;
     await tx`delete from progress_photos where patient_id = ${me.id}`;
     await tx`delete from lead_captures where user_id = ${me.id}`;

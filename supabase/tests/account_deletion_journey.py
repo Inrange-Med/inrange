@@ -11,6 +11,10 @@ def main():
     mobile = f"98000{random.randint(10000, 99999)}"
     token, pid = sign_in(mobile)
     sql(f"insert into addresses (user_id, line1, city, pincode) values ({pid}, '1 Test Road', 'Delhi', '110001')")
+    # a second address that a kept record points at (a blood test booking): the 4 Dec seed found deletion
+    # failed with a foreign key error for every patient who had ever booked a test
+    kept = one(f"insert into addresses (user_id, line1, line2, city, pincode, full_name) values ({pid}, '9 Kept Lane', 'Flat 2', 'Delhi', '110002', 'Test Person') returning id")
+    sql(f"insert into lab_bookings (user_id, address_id, lab_package_code) values ({pid}, {kept}, 'TEST')")
     sql(f"insert into weight_logs (user_id, weight_kg) values ({pid}, 90.0)")
     sql(f"update users set full_name = 'Test Person', email = 't@example.com' where id = {pid}")
 
@@ -23,7 +27,9 @@ def main():
     step("deleted", s == 200 and b["data"]["deletedAt"], b)
     row = sql(f"select mobile, full_name, coalesce(email, ''), deleted_at is not null from users where id = {pid}")[0]
     step("identity erased, tombstone number", row == [f"deleted-{pid}", "Deleted account", "", "t"], row)
-    step("addresses erased", one(f"select count(*) from addresses where user_id = {pid}") == "0")
+    step("unreferenced address erased", one(f"select count(*) from addresses where user_id = {pid} and line1 = '1 Test Road'") == "0")
+    left = sql(f"select line1, coalesce(line2, ''), coalesce(full_name, ''), pincode from addresses where id = {kept}")[0]
+    step("address on a kept record scrubbed, pincode kept", left == ["Address removed", "", "", "110002"], left)
     step("weight log erased", one(f"select count(*) from weight_logs where user_id = {pid}") == "0")
     step("sessions revoked", one(f"select count(*) from auth_sessions where user_id = {pid} and revoked_at is null") == "0")
     step("care team task opened", one(f"select count(*) from ops_tasks where patient_id = {pid} and dedupe_key = 'account-deleted-{pid}'") == "1")
