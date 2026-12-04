@@ -199,6 +199,12 @@ export type LeadSlots = {
   first: boolean;
   /** why it cannot be booked now, in words; null when it can */
   why: string | null;
+  /**
+   * The first day a follow-up can be booked for, while it is still to come (25 days after the last consultation,
+   * 3 Dec 2026 call); days before it have no times. null when any day will do. `why` says it in words when no day
+   * of the coming week can be booked.
+   */
+  opensOn: string | null;
   doctors: { id: string; name: string }[];
   date: string;
   slots: { slotId: string; time: string; doctorName: string }[];

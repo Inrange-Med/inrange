@@ -1,0 +1,43 @@
+/* The lead list's filters (3 Dec 2026 call): one compact dropdown per part of a lead's way, its name above it; two
+   to a row on a phone, all four in one row on a laptop. The count and Clear sit under them. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 900px) {
+  .filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.filter {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 560;
+  color: var(--ink-2);
+}
+.filter select {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+/* a filter in use reads as set at a glance, by its ring as well as its words */
+.filter select[data-set="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.count button {
+  min-height: 32px;
+}
