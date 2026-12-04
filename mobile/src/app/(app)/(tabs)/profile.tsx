@@ -437,18 +437,17 @@ export default function Profile() {
       </Card>
 
       <View style={styles.foot}>
-        {asking ? (
-          <Card>
-            <Text variant="bodyStrong">Sign out of inrange on this device?</Text>
-            <Button kind="ghost" label="Stay signed in" disabled={leaving} onPress={() => setAsking(false)} />
-            <Button kind="danger" label={leaving ? "Signing out" : "Sign out"} busy={leaving} onPress={signOut} />
-          </Card>
-        ) : (
-          <Button kind="ghost" label="Sign out" onPress={() => setAsking(true)} />
-        )}
+        <Button kind="ghost" label="Sign out" onPress={() => setAsking(true)} />
         <Button kind="quiet" label="Delete account" onPress={() => router.push("/account/delete")} accessibilityHint="Explains what is deleted and asks you to confirm" />
         <Text variant="small" tone="ink3" style={styles.center}>{version}</Text>
       </View>
+
+      {/* a bottom sheet, so both choices are always on screen (an inline card opened below the tab bar) */}
+      <Sheet open={asking} onClose={() => !leaving && setAsking(false)} title="Sign out of inrange on this device?">
+        <Text variant="body">Your care plan stays as it is. You sign in again with your mobile number and a code.</Text>
+        <Button kind="danger" label={leaving ? "Signing out" : "Sign out"} busy={leaving} onPress={signOut} testID="confirm-sign-out" />
+        <Button kind="ghost" label="Stay signed in" disabled={leaving} onPress={() => setAsking(false)} />
+      </Sheet>
 
       <Sheet open={open} onClose={close} title={TITLES[panel]}>
         {profile && open ? (

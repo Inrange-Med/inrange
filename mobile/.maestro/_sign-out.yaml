@@ -5,8 +5,7 @@ appId: com.inrangemed.app
     element: "Sign out"
 - tapOn: "Sign out"
 - tapOn:
-    text: "Sign out"
-    index: 1
+    id: "confirm-sign-out"
 - extendedWaitUntil:
     visible:
       id: "send-code"

@@ -1,8 +1,5 @@
 appId: com.inrangemed.app
-name: Home for one seeded state (screenshot)
+name: Sign in as one seeded patient (the runner screenshots Home)
 ---
 - runFlow: _sign-in.yaml
 - waitForAnimationToEnd
-- takeScreenshot: ${OUT}/home
-- scroll
-- takeScreenshot: ${OUT}/home-scrolled

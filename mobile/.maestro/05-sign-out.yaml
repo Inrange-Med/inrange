@@ -7,8 +7,7 @@ name: Sign out returns to sign-in for good
     element: "Sign out"
 - tapOn: "Sign out"
 - tapOn:
-    text: "Sign out"
-    index: 1
+    id: "confirm-sign-out"
 - extendedWaitUntil:
     visible:
       id: "send-code"
