@@ -19,4 +19,6 @@ export type PatientProfile = {
   whatsappReminders: boolean;
   emailReminders: boolean;
   consentGiven: boolean;
+  /** they agreed to call recording at sign-up: each call's Join screen question starts at yes */
+  recordCalls: boolean;
 };

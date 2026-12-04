@@ -9,36 +9,25 @@ import {
   shortDate,
   weekdayShort,
 } from "@/lib/format/dateTime";
+import { isUpcomingConsultation } from "@/lib/consultations/consultationTime";
 import type { Appointment } from "@/types/appointment";
 
 export type CareStage = "before-consultation" | "choose-plan" | "in-programme";
 
-/** A consultation's length in minutes: from its end time, else the standard 30. */
-export function consultationMinutes(appointment: Appointment) {
-  if (!appointment.endsAt) return 30;
-  return Math.max(
-    1,
-    Math.round(
-      (new Date(appointment.endsAt).getTime() -
-        new Date(appointment.startsAt).getTime()) /
-        6e4,
-    ),
-  );
-}
+/** A consultation's length in minutes, the one way every screen works it out. */
+export { consultationMinutes } from "@/lib/consultations/consultationTime";
 
-const endsAt = (appointment: Appointment) =>
-  new Date(appointment.startsAt).getTime() +
-  consultationMinutes(appointment) * 6e4;
-
-/** The next booked consultation that has not ended yet, or null. */
+/**
+ * The next booked consultation whose call is not closed yet, or null: it stays 90 minutes from the start, past
+ * the doctor's short slot, so Home keeps its Join while the counsellor carries on (3 Dec 2026 call).
+ */
 export function upcomingConsultation(
   appointments: Appointment[],
   now: number,
 ): Appointment | null {
   return (
-    appointments.find(
-      (appointment) =>
-        appointment.status === "BOOKED" && endsAt(appointment) > now,
+    appointments.find((appointment) =>
+      isUpcomingConsultation(appointment, now),
     ) ?? null
   );
 }
@@ -52,7 +41,8 @@ export function careStageOf(
   const consulted = appointments.some(
     (appointment) =>
       appointment.status === "COMPLETED" ||
-      (appointment.status === "BOOKED" && endsAt(appointment) <= now),
+      (appointment.status === "BOOKED" &&
+        !isUpcomingConsultation(appointment, now)),
   );
   return consulted ? "choose-plan" : "before-consultation";
 }
