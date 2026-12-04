@@ -513,6 +513,19 @@ export async function reportUrl(partnerId: string): Promise<string> {
   return url;
 }
 
+/** Every value on a finished report with the lab's own reference range (get-digital-report); [] in mock mode. */
+export async function reportValues(partnerId: string): Promise<{ name: string; value: string; unit: string; low: string; high: string; lowMale: string; highMale: string }[]> {
+  if (!redcliffeLive()) return [];
+  type Entry = { test_values?: { value?: string; test_parameter?: Record<string, string> }[] };
+  const body = await call<Entry[] | { data?: Entry[] }>("GET", `/api/external/v2/get-digital-report/${partnerNumber(partnerId)}`);
+  const entries = Array.isArray(body) ? body : body?.data ?? [];
+  return entries.flatMap((e) => e.test_values ?? []).map((t) => ({
+    name: String(t.test_parameter?.name ?? ""), value: String(t.value ?? ""), unit: String(t.test_parameter?.unit ?? ""),
+    low: String(t.test_parameter?.lower_bound_female ?? ""), high: String(t.test_parameter?.upper_bound_female ?? ""),
+    lowMale: String(t.test_parameter?.lower_bound_male ?? ""), highMale: String(t.test_parameter?.upper_bound_male ?? ""),
+  }));
+}
+
 export function mockTests(code: string): PartnerStatus["tests"] {
   const p = MOCK_PACKAGES.find((m) => m.code === code);
   return (p?.groups ?? []).flatMap((g) => g.tests).map((name, i) => ({ code: `${code}-${i + 1}`, name, status: "PENDING" as const }));

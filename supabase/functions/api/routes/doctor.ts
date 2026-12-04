@@ -51,7 +51,7 @@ const CONDITION_LABELS: Record<string, string> = {
 };
 const CONSENT_LABELS: Record<string, string> = {
   TERMS: "Terms", PRIVACY: "Privacy", HEALTH_DATA: "Health data", TELECONSULT: "Video consultation",
-  AI: "Call transcription",
+  AI: "Call transcription", RECORDING: "Call recording",
 };
 const SECTION_KEYS = ["summary", "assessment", "plan", "patient"] as const;
 const URGENT_WORDS = /\b(chest pain|breath|faint|fainted|unconscious|vomiting blood|blood|severe|emergency|urgent|suicid|seizure|can'?t breathe)\b/i;

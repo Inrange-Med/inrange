@@ -95,7 +95,8 @@ const START: Draft = {
   otherText: "",
   experience: [],
 };
-const NO_IDENTITY: Identity = { firstName: "", lastName: "", email: "", mobile: "", consented: false, ai: false, whatsapp: false };
+// call recording starts ticked (3 Dec 2026 call); it only starts the Join screen question at yes (lib/onboarding/answerLists)
+const NO_IDENTITY: Identity = { firstName: "", lastName: "", email: "", mobile: "", consented: false, record: true, whatsapp: false };
 
 /** BMI bands: the revised Indian definition (Misra et al., 2025) and, for comparison, the global chart. */
 const bandOf = (bmi: number) => (bmi < 18.5 ? "under" : bmi <= 23 ? "healthy" : "obesity");
@@ -256,7 +257,7 @@ export default function FreeCheck() {
           mobile: saved.identity.mobile ?? "",
           // a tick counts only for the wording it was given to; a changed wording is asked again
           consented: saved.identity.consentVersion === CONSENT_VERSION && saved.identity.consents.length > 0,
-          ai: saved.identity.consentVersion === CONSENT_VERSION && saved.identity.consents.includes("AI"),
+          record: saved.identity.consentVersion === CONSENT_VERSION ? saved.identity.consents.includes("RECORDING") : true,
           whatsapp: saved.identity.consentVersion === CONSENT_VERSION && saved.identity.consents.includes("WHATSAPP"),
         });
       setFirstStep(saved.firstStep ?? null);

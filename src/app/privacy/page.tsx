@@ -37,9 +37,10 @@ export default function PrivacyPage() {
           ],
         },
         {
-          heading: "Call transcription",
+          heading: "Call recording",
           body: [
-            "An AI scribe that drafts notes from video calls is optional, and only used if you agree to it during sign-up. It is not switched on in the pilot.",
+            "A video consultation is recorded only if you say yes. When you sign up, the box for it is ticked for you and you can untick it. Before each call you are asked again, and you can say no for that call.",
+            "Only your care team can watch a recording. Our video provider keeps it for 15 days.",
           ],
         },
         {

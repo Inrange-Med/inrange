@@ -62,10 +62,14 @@ export function callDue(lead: Lead): { late: boolean } | null {
   return { late: new Date(lead.callBy).getTime() < Date.now() };
 }
 
-/** The status filter beside the search. */
+/** Someone has called them: a status marked, or a remark written (a payment marks Won by itself). */
+const called = (lead: Lead) => Boolean(lead.status || lead.lastNoteAt);
+
+/** The sales call filter: done or pending (3 Dec 2026 call), then each status the team marks. */
 export const STATUS_FILTERS = [
-  { value: "", label: "Any status" },
+  { value: "", label: "Any" },
   { value: "NONE", label: "Not called" },
+  { value: "CALLED", label: "Called" },
   { value: "FOLLOW_UP", label: "Follow up" },
   { value: "NO_RESPONSE", label: "No response" },
   { value: "HOLD", label: "On hold" },
@@ -73,7 +77,74 @@ export const STATUS_FILTERS = [
   { value: "LOST", label: "Lost" },
 ] as const;
 export const hasStatus = (lead: Lead, filter: string) =>
-  !filter || (filter === "NONE" ? !lead.status : lead.status === filter);
+  !filter ||
+  (filter === "NONE"
+    ? !called(lead)
+    : filter === "CALLED"
+      ? called(lead)
+      : lead.status === filter);
+
+/** The blood test in one word: pending (not booked), booked (or collected), done (a report is in). */
+export function bloodTestPart(lead: Lead): "pending" | "booked" | "done" {
+  if (
+    ["UNDER_REVIEW", "APPROVED", "NOT_APPROVED"].includes(lead.eligibilityStage)
+  )
+    return "done";
+  if (["LAB_SCHEDULED", "SAMPLE_COLLECTED"].includes(lead.eligibilityStage))
+    return "booked";
+  return "pending";
+}
+
+/** The doctor consultation in one word: booked (one is coming up), done (one took place), pending. */
+export const consultPart = (lead: Lead): "pending" | "booked" | "done" =>
+  lead.nextCallAt ? "booked" : lead.lastConsultAt ? "done" : "pending";
+
+/**
+ * The filters over the lead list (3 Dec 2026 call: "give a filter for every part"), one dropdown each, in the order
+ * the list's columns stand. "" is any. Applied in the browser: every lead carries what they need.
+ */
+export const FILTERS = [
+  {
+    key: "nano",
+    label: "Nano plan",
+    options: [
+      { value: "paid", label: "Paid" },
+      { value: "unpaid", label: "Not paid" },
+    ],
+    test: (lead: Lead, value: string) => lead.nanoPaid === (value === "paid"),
+  },
+  {
+    key: "test",
+    label: "Blood test",
+    options: [
+      { value: "pending", label: "Pending" },
+      { value: "booked", label: "Booked" },
+      { value: "done", label: "Done" },
+    ],
+    test: (lead: Lead, value: string) => bloodTestPart(lead) === value,
+  },
+  {
+    key: "consult",
+    label: "Consultation",
+    options: [
+      { value: "pending", label: "Pending" },
+      { value: "booked", label: "Booked" },
+      { value: "done", label: "Done" },
+    ],
+    test: (lead: Lead, value: string) => consultPart(lead) === value,
+  },
+  {
+    key: "status",
+    label: "Sales call",
+    options: STATUS_FILTERS.slice(1),
+    test: hasStatus,
+  },
+] as const;
+export type FilterKey = (typeof FILTERS)[number]["key"];
+
+/** Whether a lead passes every filter that is set. */
+export const passes = (lead: Lead, set: Partial<Record<FilterKey, string>>) =>
+  FILTERS.every((f) => !set[f.key] || f.test(lead, set[f.key]!));
 
 /** "Today, 5:30 pm", "Tomorrow, 9 am", "Thu 26 Nov, 5:30 pm" */
 export function callWhen(iso: string) {
@@ -116,9 +187,17 @@ export const VIEWS = [
     label: "On a plan",
     help: "They bought a plan. Fill in the sales form.",
   },
+  {
+    value: "team",
+    label: "Added by the team",
+    help: "The team put them through without the Nano plan, usually straight onto a plan.",
+  },
   { value: "all", label: "All", help: "" },
 ] as const;
 export type View = (typeof VIEWS)[number]["value"];
+
+/** Put through by the team without the Nano plan (3 Dec 2026 call: its own tab, out of the other lists). */
+const byTeam = (lead: Lead) => nanoWords(lead) === "Added by the team";
 
 export function inView(lead: Lead, view: View) {
   if (view === "all") return true;
@@ -127,9 +206,11 @@ export function inView(lead: Lead, view: View) {
     lead.stage === "REPORT_IN" &&
     lead.eligibilityStage === "APPROVED" &&
     lead.nanoPaid;
-  if (view === "plan") return lead.stage === "ON_PLAN";
+  if (view === "team") return byTeam(lead);
+  if (view === "plan") return lead.stage === "ON_PLAN" && !byTeam(lead);
   if (view === "unpaid") return lead.stage === "NEW";
-  if (view === "paid") return lead.stage !== "NEW" && lead.stage !== "ON_PLAN";
+  if (view === "paid")
+    return lead.stage !== "NEW" && lead.stage !== "ON_PLAN" && !byTeam(lead);
   // a lead marked lost or on hold is out of the way until someone changes it
   if (lead.status === "LOST" || lead.status === "HOLD") return lead.formDue;
   // to do: a new lead to call, a follow-up that is due, a call today or tomorrow, a sale to close, a sales form

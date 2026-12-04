@@ -3,9 +3,9 @@
 // (provider id "mock-..."), and the admin panel can play a reply (POST /admin/medicine/messages/:id/reply).
 // Webhook: GET /webhooks/whatsapp answers Meta's verification (WHATSAPP_VERIFY_TOKEN); POST is signed with
 // the app secret (X-Hub-Signature-256). Templates are created from lib/messages.ts (syncTemplates, needs
-// WHATSAPP_BUSINESS_ACCOUNT_ID). docs/backend/whatsapp.md.
+// WHATSAPP_BUSINESS_ACCOUNT_ID, and WHATSAPP_APP_ID for the ones with an image or a PDF). docs/backend/whatsapp.md.
 import { env, live } from "../lib/env.ts";
-import { type Button, type Template, templateDefinition } from "../lib/messages.ts";
+import { type Button, headerComponent, type Template, templateDefinition } from "../lib/messages.ts";
 
 export const whatsappLive = live.whatsapp;
 
@@ -26,8 +26,10 @@ export class WhatsAppError extends Error {
 
 // Meta's error codes (developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes):
 // rate limits, pair limits and temporary errors are retried; anything else (bad number, template missing or
-// paused, policy, expired token) would fail the same way again
-const RETRY = new Set([1, 2, 4, 17, 341, 130429, 131000, 131016, 131049, 131056, 132015, 133004]);
+// paused, policy, expired token) would fail the same way again. Not retried, by Meta's own advice (checked 4 Dec
+// 2026): 131049, the per-person cap on marketing messages ("wait at least 24 hours", and a retry inside it counts
+// against the person again), 131050 (they stopped marketing messages) and 132015 (paused until the template is edited).
+const RETRY = new Set([1, 2, 4, 17, 341, 130429, 131000, 131016, 131056, 133004]);
 const retryable = (code: number, status: number) => RETRY.has(code) || status >= 500;
 
 async function graph(path: string, init: RequestInit & { timeout?: number }) {
@@ -72,13 +74,15 @@ export const cleanParam = (text: string) => text.replace(/[\r\n\t]+/g, " ").repl
 
 /**
  * A template message. `values` fill the body's {{n}}; quick replies carry `${ref}:${code}` back on a tap;
- * each dynamic URL button takes the next of `links` as the id after its fixed path.
+ * each dynamic URL button takes the next of `links` as the id after its fixed path; `header` is the public link
+ * of the template's image or PDF, which Meta fetches (and keeps for 10 minutes per link).
  */
 export async function sendTemplate(input: {
-  to: string; ref: number; template: Template; values: string[]; links?: string[];
+  to: string; ref: number; template: Template; values: string[]; links?: string[]; header?: string | null;
 }): Promise<Sent> {
   if (!whatsappLive()) return mock(input.ref);
   const components: Record<string, unknown>[] = [];
+  if (input.template.header && input.header) components.push(headerComponent(input.template.header, input.header));
   if (input.values.length)
     components.push({ type: "body", parameters: input.values.map((text) => ({ type: "text", text: cleanParam(text) })) });
   let link = 0;
@@ -182,8 +186,34 @@ export function parseWebhook(payload: unknown, phoneNumberId = env.whatsappPhone
 }
 
 /**
+ * The sample Meta reviews for a template's image or PDF (the `header_handle`): the file is read from the live site
+ * and uploaded with the Resumable Upload API, which belongs to the Meta app (WHATSAPP_APP_ID) and takes the same
+ * system user token. Only a handle comes back; messages still send the image or PDF by link.
+ */
+async function headerHandle(url: string): Promise<string> {
+  if (!env.whatsappAppId) throw new WhatsAppError(0, "Set WHATSAPP_APP_ID (the Meta app's id) to submit a template with an image or a PDF.", false);
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch((e) => {
+    throw new WhatsAppError(0, `could not read the sample ${url}: ${(e as Error).message}`, false);
+  });
+  if (!res.ok) throw new WhatsAppError(0, `the sample ${url} answered ${res.status}: deploy the site first`, false);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+  const query = new URLSearchParams({ file_name: url.split("/").pop() || "sample", file_length: String(bytes.length), file_type: type });
+  // 1. a session ("upload:<id>?sig=..."); 2. the bytes, from offset 0, with the token as "OAuth" (Meta refuses it otherwise)
+  const session = await graph(`${env.whatsappAppId}/uploads?${query}`, { method: "POST" });
+  const done = await graph(String(session.id), {
+    method: "POST", body: bytes, timeout: 60_000,
+    headers: { Authorization: `OAuth ${env.whatsappToken}`, file_offset: "0", "Content-Type": type },
+  });
+  if (!done?.h) throw new WhatsAppError(0, "Meta's upload answered without a handle", false);
+  return String(done.h);
+}
+
+/**
  * Submits every template in lib/messages.ts that Meta does not have yet, and returns each one's status
- * (APPROVED, PENDING, REJECTED, PAUSED...). Safe to run again: existing templates are left alone.
+ * (APPROVED, PENDING, REJECTED, PAUSED...). Safe to run again: existing templates are left alone, so a template
+ * whose wording changed needs a new name (or an edit in WhatsApp Manager). A template Meta put in another category
+ * than ours (it approves a "utility" one it judges promotional as MARKETING) is flagged in its note.
  */
 export async function syncTemplates(templates: Template[], appUrl: string) {
   if (!whatsappLive() || !env.whatsappBusinessAccountId) throw new WhatsAppError(0, "Set WHATSAPP_BUSINESS_ACCOUNT_ID and the WhatsApp keys first.", false);
@@ -195,15 +225,19 @@ export async function syncTemplates(templates: Template[], appUrl: string) {
     next = page.paging?.next ?? null;
   }
   const out: { name: string; status: string; category: string | null; note: string | null }[] = [];
+  const moved = (category: string | undefined, t: Template) =>
+    category && category !== (t.category ?? "UTILITY") ? `Meta made it ${category}: reword it, or it is charged and capped as ${category.toLowerCase()}` : null;
   for (const t of templates) {
     const known = have.get(t.name);
     if (known) {
-      out.push({ name: t.name, status: known.status, category: known.category, note: known.reason && known.reason !== "NONE" ? known.reason : null });
+      out.push({ name: t.name, status: known.status, category: known.category,
+        note: moved(known.category, t) ?? (known.reason && known.reason !== "NONE" ? known.reason : null) });
       continue;
     }
     try {
-      const made = await graph(`${env.whatsappBusinessAccountId}/message_templates`, { method: "POST", body: JSON.stringify(templateDefinition(t, appUrl)) });
-      out.push({ name: t.name, status: made.status ?? "PENDING", category: made.category ?? "UTILITY", note: "Submitted" });
+      const handle = t.header ? await headerHandle(`${appUrl}${t.header.sample}`) : undefined;
+      const made = await graph(`${env.whatsappBusinessAccountId}/message_templates`, { method: "POST", body: JSON.stringify(templateDefinition(t, appUrl, handle)) });
+      out.push({ name: t.name, status: made.status ?? "PENDING", category: made.category ?? t.category ?? "UTILITY", note: moved(made.category, t) ?? "Submitted" });
     } catch (e) {
       out.push({ name: t.name, status: "NOT_SUBMITTED", category: null, note: (e as Error).message });
     }

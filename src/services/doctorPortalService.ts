@@ -5,8 +5,8 @@
  *   GET    /api/appointments/doctor?date=YYYY-MM-DD the doctor's consultations on one day
  *   GET    /api/appointments/doctor                 every consultation of the doctor
  *   GET    /api/doctor/patients                     the doctor's patients
- *   GET    /api/doctor/availability                 weekly hours, days off ahead
- *   PUT    /api/doctor/availability                 replaces the weekly hours ([] is the default week)
+ *   GET    /api/doctor/availability                 weekly hours, days off ahead (?doctorId=: admin, for that doctor)
+ *   PUT    /api/doctor/availability                 replaces the weekly hours ([] is the default week; ?doctorId= as above)
  *   PUT    /api/doctor/days-off/:date               marks a day off
  *   DELETE /api/doctor/days-off/:date               works that day again
  *   GET    /api/pharmacy/inventory?query=           what the pharmacy stocks, for the e-prescription (doc: medicine-cart.md)
@@ -113,19 +113,26 @@ export async function listMyPatients(): Promise<DoctorPatient[]> {
   }));
 }
 
-export async function getMyAvailability(): Promise<DoctorAvailability> {
+/** `doctorId`: an admin acting for that doctor (the Doctors page); the doctor leaves it out. */
+export async function getMyAvailability(
+  doctorId?: number,
+): Promise<DoctorAvailability> {
   return toAvailability(
-    await apiRequest<ApiEnvelope<RawAvailability>>("/api/doctor/availability"),
+    await apiRequest<ApiEnvelope<RawAvailability>>("/api/doctor/availability", {
+      query: { doctorId },
+    }),
   );
 }
 
 export async function saveWeeklyHours(
   weekly: WorkingRange[],
+  doctorId?: number,
 ): Promise<DoctorAvailability> {
   return toAvailability(
     await apiRequest<ApiEnvelope<RawAvailability>>("/api/doctor/availability", {
       method: "PUT",
       body: { weekly },
+      query: { doctorId },
     }),
   );
 }

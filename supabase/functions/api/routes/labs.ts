@@ -362,7 +362,10 @@ labRoutes.post("/labs/bookings/:id/reschedule", async (c) => {
   const row = await ownedBooking(me.id, c.req.param("id"));
   const input = await body<{ collectionDate?: string; slotId?: string | number }>(c);
   checkPatientDay(String(input.collectionDate ?? ""));
-  return ok(c, toLabBooking(await moveBooking(row, String(input.collectionDate ?? ""), Number(input.slotId))), "Collection moved");
+  const saved = await moveBooking(row, String(input.collectionDate ?? ""), Number(input.slotId));
+  // the new time, its guide and its reminders, as when the team moves it (the old reminders are dropped as moved)
+  await notices.labBooked(sql, row.id, true).then(sendNow).catch((e) => console.error("lab moved notice", (e as Error).message));
+  return ok(c, toLabBooking(saved), "Collection moved");
 });
 
 /** Moves a booked collection to another time (twice at most). */

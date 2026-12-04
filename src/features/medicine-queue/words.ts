@@ -84,6 +84,11 @@ export const NEXT_STEP: Partial<
 /** Every WhatsApp message kind (supabase/functions/api/lib/messages.ts), to patients and to doctors. */
 export const MESSAGE_WORDS: Record<string, string> = {
   APPT_BOOKED: "Consultation booked",
+  COUNSELLOR_INTRO: "Meet your counsellor",
+  LAB_SOON: "Blood test in an hour",
+  RANGE_GUIDE: "Range assessment brochure",
+  RANGE_REPORT: "Range report ready",
+  PLAN_STARTED: "Plan started",
   APPT_MOVED: "Consultation moved",
   APPT_REMINDER: "Consultation tomorrow",
   APPT_SOON: "Consultation starting",
@@ -122,6 +127,7 @@ export const MESSAGE_WORDS: Record<string, string> = {
 
 /** The quick replies a message carries, to play while WhatsApp is in test mode. */
 export const REPLIES_FOR: Record<string, { code: string; label: string }[]> = {
+  RANGE_GUIDE: [{ code: "CALLBACK", label: "Call me back" }],
   CHECK_IN: [
     { code: "CLEAR", label: "All clear" },
     { code: "QUESTIONS", label: "I have questions" },

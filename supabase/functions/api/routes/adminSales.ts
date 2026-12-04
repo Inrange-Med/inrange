@@ -20,6 +20,7 @@ import { isTestMobile } from "../lib/env.ts";
 import * as links from "../lib/paymentLinks.ts";
 import { callLink } from "../lib/callLinks.ts";
 import { cancelPaymentLink } from "../integrations/razorpay.ts";
+import { FOLLOW_UP_DAYS } from "../lib/booking.ts";
 
 export const adminSalesRoutes = new Hono();
 
@@ -142,7 +143,7 @@ adminSalesRoutes.get("/admin/calls", async (c) => {
         where a.status in ('Booked', 'InProgress') and (s.slot_date + s.start_time) > (now() at time zone 'Asia/Kolkata') - interval '2 hours'
         order by s.slot_date, s.start_time limit 200`,
     // the follow-up sheet: the last consultation was 25 days ago or more, and nothing is booked. The team calls
-    // them and books the next one, with their own doctor.
+    // them and books the next one, with their own doctor (25 days: lib/booking.ts, the day it may be booked for).
     sql`select pu.id::text as "patientId", ${name} as "patientName", pu.mobile as "patientMobile", pp.salesperson,
           to_char(lc.at, 'YYYY-MM-DD') as "lastOn", (current_date - lc.at::date)::int as "daysSince",
           (select d.full_name from care_team_doctors t join doctors d on d.id = t.doctor_id where t.patient_id = pu.id order by t.added_at, t.doctor_id limit 1) as "doctorName",
@@ -154,7 +155,7 @@ adminSalesRoutes.get("/admin/calls", async (c) => {
           where a.patient_id = pu.id and a.status = 'Completed') lc on lc.at is not null
         left join lateral (select p.name, p.doctor_consults, sb.starts_at from subscriptions sb join plans p on p.id = sb.plan_id
           where sb.user_id = pu.id and sb.status = 'Active' and sb.ends_at > now() order by sb.ends_at desc limit 1) pl on true
-        where pu.role = 'PATIENT' and lc.at < (now() at time zone 'Asia/Kolkata') - interval '25 days'
+        where pu.role = 'PATIENT' and lc.at < (now() at time zone 'Asia/Kolkata') - make_interval(days => ${FOLLOW_UP_DAYS})
           and not exists (select 1 from appointments a join doctor_slots s on s.id = a.slot_id where a.patient_id = pu.id
             and a.status in ('Booked', 'InProgress') and (s.slot_date + s.start_time) > (now() at time zone 'Asia/Kolkata'))
         -- those on a plan first, longest overdue first

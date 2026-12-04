@@ -17,6 +17,7 @@ const NOT_STARTED: Eligibility = {
   consultationPaid: false,
   labCredit: false,
   updatedAt: null,
+  followUpFrom: null,
 };
 
 /** null when the backend does not have the endpoint yet. */

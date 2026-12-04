@@ -38,8 +38,7 @@ export async function nextStep(patientId: number, now = new Date()) {
   await expireHolds(patientId);
   const [appointments, [e], [plan], rec, [rx], [cart], [order], [delivered], [link]] = await Promise.all([
     sql`select a.id, a.status, a.visit_type, a.started_at, a.ended_at, d.full_name as doctor,
-          (s.slot_date + s.start_time) at time zone 'Asia/Kolkata' as starts_at,
-          (s.slot_date + s.end_time) at time zone 'Asia/Kolkata' as ends_at
+          (s.slot_date + s.start_time) at time zone 'Asia/Kolkata' as starts_at
         from appointments a join doctor_slots s on s.id = a.slot_id join doctors d on d.id = a.doctor_id
         where a.patient_id = ${patientId} and a.status <> 'Cancelled' order by s.slot_date, s.start_time`,
     sql`select e.*, b.status as lab_status, to_char(b.slot_date, 'YYYY-MM-DD') as slot_date, b.slot_start, b.slot_end, b.collector, b.price, b.package_name, b.amount_paise
@@ -60,8 +59,10 @@ export async function nextStep(patientId: number, now = new Date()) {
     sql`select l.short_url, l.amount_paise, l.list_paise, p.name from payment_links l join plans p on p.id = l.plan_id
         where l.patient_id = ${patientId} and l.purpose = 'PLAN' and l.status = 'CREATED' and l.expires_at > now() limit 1`,
   ]);
+  // open 90 minutes from the start, as the doctor's side (routes/consultations.ts): the doctor's 20 minutes, then the
+  // counsellor in the same call (3 Dec 2026 call)
   const live = appointments.filter((a) => ["Booked", "InProgress"].includes(a.status) && !a.ended_at &&
-    new Date(a.ends_at ?? a.starts_at).getTime() + 60 * MIN > t);
+    new Date(a.starts_at).getTime() + 90 * MIN > t);
   const open = live.find((a) => new Date(a.starts_at).getTime() - 10 * MIN <= t);
   if (open) return { stage: "CALL_OPEN", appointment: appointmentView(open) };
 

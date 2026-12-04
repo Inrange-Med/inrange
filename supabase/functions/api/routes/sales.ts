@@ -21,7 +21,7 @@
 //   POST /sales/patients/:patientId/sale        { planId, paymentId, coachPreference?, note? }: a Razorpay payment
 //                                               already made another way; the plan starts once Razorpay confirms it
 //   GET  /sales/patients/:patientId/slots?date=&doctorId=   whether a consultation can be booked for them, with whom,
-//                                               and the free times that day
+//                                               and the free times that day; opensOn: a follow-up's first day
 //   POST /sales/patients/:patientId/consultations   { slotId } books it: the first one, or a follow-up with their doctor
 //   POST /sales/consultations/:id/move          { slotId } another time with the same doctor
 //   GET  /sales/consultations/:id/join          my link into a lead's video call (the salesperson joins after the doctor)
@@ -38,7 +38,8 @@ import { sendNow } from "../lib/notify.ts";
 import { callBy } from "../lib/leads.ts";
 import { CONDITIONS, EXPERIENCES } from "./patient.ts";
 import { bookableDate, prepareSlots } from "./care.ts";
-import { bookAppointment } from "../lib/booking.ts";
+import { bookAppointment, checkFollowUp, followUpFrom, followUpWords } from "../lib/booking.ts";
+import { addDays } from "../lib/hours.ts";
 
 export const salesRoutes = new Hono();
 
@@ -53,9 +54,9 @@ const GLP1 = "tirzepatide|semaglutide|dulaglutide|liraglutide|mounjaro|wegovy|oz
 
 type Seller = { id: number; full_name: string };
 /** Who is asking: a salesperson (`s`, their own leads), or an admin (`all`). */
-type Ctx = { me: AuthUser; s: Seller | null; all: boolean };
+export type Ctx = { me: AuthUser; s: Seller | null; all: boolean };
 
-async function seller(c: Context): Promise<Ctx> {
+export async function seller(c: Context): Promise<Ctx> {
   const me = await requireUser(c, "SALES");
   if (me.role === "ADMIN") return { me, s: null, all: true };
   const [s] = await sql`select id, full_name from salespeople where user_id = ${me.id} and active`;
@@ -65,11 +66,11 @@ async function seller(c: Context): Promise<Ctx> {
 const mine = (x: Ctx) => (x.all ? sql`` : sql`and pp.salesperson_id = ${x.s!.id}`);
 
 /** One of my leads (any patient, for an admin), or a 404 that says nothing about anyone else's. */
-async function customer(x: Ctx, patientId: number) {
+export async function customer(x: Ctx, patientId: number) {
   const [p] = await sql`
     select pu.id, pu.mobile, ${name} as name, pp.salesperson_id
     from users pu left join patient_profiles pp on pp.user_id = pu.id
-    where pu.id = ${patientId} and pu.role = 'PATIENT' ${mine(x)}`;
+    where pu.id = ${patientId} and pu.role = 'PATIENT' and pu.deleted_at is null ${mine(x)}`;
   return p ?? fail(404, "That lead was not found.");
 }
 
@@ -161,7 +162,7 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
     -- the status is the last one marked; a remark alone does not change it
     left join lateral (select u.call_status, u.reason, u.follow_up_on, u.created_at from lead_updates u
       where u.patient_id = pu.id and u.call_status is not null order by u.created_at desc limit 1) ls on true
-    where pu.role = 'PATIENT' ${mine(x)} ${by}
+    where pu.role = 'PATIENT' and pu.deleted_at is null ${mine(x)} ${by}
       ${opts.only ? sql`and pu.id = ${opts.only}` : sql``}
       ${q ? sql`and (lower(${name}) like ${`%${q}%`} or pu.mobile like ${`%${q}%`})` : sql``}
     -- a follow-up that is due first, then a call coming up, then the newest
@@ -415,26 +416,37 @@ salesRoutes.post("/sales/patients/:patientId/sale", async (c) => {
 // ---------- booking a consultation for a lead (1 Dec 2026) ----------
 // The salesperson books what the patient could book themselves, on their behalf: the first consultation once the
 // report is reviewed and the Nano plan is paid, and any follow-up, with the doctors on the patient's care team (any
-// doctor while they have none). One consultation waits at a time. Nothing is charged and nothing is waived here.
+// doctor while they have none), for a day 25 days or more after the last consultation (lib/booking.ts, 3 Dec 2026
+// call). One consultation waits at a time. Nothing is charged and nothing is waived here.
 
-/** Whether a consultation can be booked for this patient now, in words when it cannot, and with which doctors. */
+/** The days the lead's page offers to book on (today and the six after it). */
+const WEEK = 7;
+
+/**
+ * Whether a consultation can be booked for this patient now, in words when it cannot, and with which doctors.
+ * `stop`: a reason no booking can be made at all. `opensOn`: the first day a follow-up may be booked for, while it is
+ * still to come; `why` says it in words when no day of the coming week can be booked.
+ */
 async function bookable(patientId: number) {
-  const [[el], [{ past }], [next], team] = await Promise.all([
+  const [[el], [{ past }], [next], team, from] = await Promise.all([
     sql`select stage, consultation_paid, consultation_used from eligibility where user_id = ${patientId}`,
     sql`select count(*)::int as past from appointments where patient_id = ${patientId} and status <> 'Cancelled'`,
     sql`select 1 from appointments a join doctor_slots s on s.id = a.slot_id
         where a.patient_id = ${patientId} and a.status in ('Booked', 'InProgress') and ${ahead} limit 1`,
     sql`select d.id::text as id, d.full_name as name from care_team_doctors t join doctors d on d.id = t.doctor_id and d.active
         where t.patient_id = ${patientId} order by t.added_at, t.doctor_id`,
+    followUpFrom(sql, patientId),
   ]);
   const first = past === 0;
-  const why = next ? "A consultation is already booked. Change its time instead."
+  const stop = next ? "A consultation is already booked. Change its time instead."
     : !first ? null
     : el?.stage !== "APPROVED" ? "The first consultation is booked once the report is reviewed."
     : !el.consultation_paid || el.consultation_used ? "The first consultation is booked once the Nano plan is paid."
     : null;
+  const opensOn = from && from > todayIST() ? from : null;
+  const why = stop ?? (opensOn && opensOn >= addDays(todayIST(), WEEK) ? followUpWords(opensOn) : null);
   const doctors = team.length ? team : await sql`select id::text as id, full_name as name from doctors where active order by full_name`;
-  return { first, why, doctors: doctors as unknown as { id: string; name: string }[] };
+  return { first, why, stop, opensOn, doctors: doctors as unknown as { id: string; name: string }[] };
 }
 
 /** The free times on a day with these doctors, one per start time (the first doctor listed wins a tie). */
@@ -452,12 +464,13 @@ const freeSlots = async (date: string, doctorIds: number[]) => {
 salesRoutes.get("/sales/patients/:patientId/slots", async (c) => {
   const x = await seller(c);
   const p = await customer(x, intParam(c.req.param("patientId"), "lead"));
-  const can = await bookable(p.id);
+  const { stop: _, ...can } = await bookable(p.id);
   const date = bookableDate(c.req.query("date") ?? todayIST());
-  // one doctor when asked for (and theirs to book with), else any of them
+  // one doctor when asked for (and theirs to book with), else any of them; no times on a day before a follow-up opens
   const asked = c.req.query("doctorId");
   const ids = can.doctors.filter((d) => !asked || d.id === asked).map((d) => Number(d.id));
-  return ok(c, { ...can, date, slots: ids.length ? await freeSlots(date, ids) : [] });
+  const open = ids.length && !(can.opensOn && date < can.opensOn);
+  return ok(c, { ...can, date, slots: open ? await freeSlots(date, ids) : [] });
 });
 
 salesRoutes.post("/sales/patients/:patientId/consultations", async (c) => {
@@ -465,10 +478,11 @@ salesRoutes.post("/sales/patients/:patientId/consultations", async (c) => {
   const p = await customer(x, intParam(c.req.param("patientId"), "lead"));
   const slotId = intParam(String((await body<{ slotId?: unknown }>(c)).slotId ?? ""), "time");
   const can = await bookable(p.id);
-  if (can.why) fail(409, can.why);
+  if (can.stop) fail(409, can.stop);
   const { appointmentId, messages } = await sql.begin(async (tx) => {
     const [slot] = await tx`select s.doctor_id, d.full_name from doctor_slots s join doctors d on d.id = s.doctor_id and d.active where s.id = ${slotId}`;
     if (!slot || !can.doctors.some((d) => Number(d.id) === slot.doctor_id)) fail(400, "Choose one of their doctor's times.");
+    await checkFollowUp(tx, p.id, slotId);
     const booked = await bookAppointment(tx, { patientId: p.id, slotId, prepaid: can.first });
     if (can.first) await tx`update eligibility set consultation_used = true where user_id = ${p.id}`;
     await tx`insert into audit_log (patient_id, actor_id, action) values (${p.id}, ${x.me.id}, ${`Booked a consultation with ${slot.full_name} for the patient (sales)`})`;
@@ -488,6 +502,7 @@ salesRoutes.post("/sales/consultations/:id/move", async (c) => {
     if (!a) fail(404, "That consultation was not found.");
     if (a.status !== "Booked") fail(409, "Only a booked consultation that has not started can be moved.");
     const [from] = await tx`select to_char(slot_date, 'YYYY-MM-DD') as "slotDate", to_char(start_time, 'HH24:MI') as "startTime" from doctor_slots where id = ${a.slot_id}`;
+    await checkFollowUp(tx, a.patient_id, slotId, id);
     const [taken] = await tx`
       update doctor_slots s set status = 'Booked', held_by = null, held_until = null
       where s.id = ${slotId} and s.doctor_id = ${a.doctor_id} and (s.status = 'Available' or (s.status = 'Held' and s.held_until < now()))

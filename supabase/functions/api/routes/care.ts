@@ -20,8 +20,10 @@
 //   POST   /chat/sessions/:sessionId/read             doctor opened the chat
 //   POST   /chat/sessions/:sessionId/no-reply-needed  doctor sets the waiting messages aside
 //   DELETE /chat/sessions/:sessionId/no-reply-needed  undo
-//   GET    /video/appointments/:appointmentId/join    { joinLink, role }
+//   GET    /video/appointments/:appointmentId/join    { joinLink, role } (?record=1|0: the patient's yes or no to recording)
 //   POST   /video/appointments/:appointmentId/end     doctor ends the call; the consultation is complete
+// Nothing here ends a call at its slot's end: the room stays open until the doctor ends it (3 Dec 2026 call: the
+// doctor's part is about 20 minutes, then the counsellor carries on in the same call, about an hour in all).
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
@@ -30,7 +32,7 @@ import { type AuthUser, requireDoctor, requirePatient, requireUser } from "../li
 import { setEligibility } from "../lib/eligibility.ts";
 import { signedUrl } from "../lib/storage.ts";
 import { priceCart, type CartLine } from "../lib/pharmacy.ts";
-import { bookAppointment } from "../lib/booking.ts";
+import { bookAppointment, checkFollowUp, followUpFrom, SLOT_MINUTES } from "../lib/booking.ts";
 import { joinIfFirst } from "../lib/careTeam.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
@@ -53,31 +55,32 @@ export function bookableDate(raw: string | undefined): string {
 }
 
 /**
- * Frees lapsed checkout holds and creates `date`'s 30-minute slots: from each doctor's own weekly
- * hours (doctor_hours), or the default timetable (Mon to Sat, 10:00-13:00 and 15:00-19:00) for a
- * doctor who has set none. Days off get none. Slots that already exist (booked, held, blocked) are
- * left as they are; changing hours removes only open future slots (routes/doctor.ts).
+ * Frees lapsed checkout holds and creates `date`'s 20-minute slots (lib/booking.ts SLOT_MINUTES): from each
+ * doctor's own weekly hours (doctor_hours), or the default timetable (Mon to Sat, 10:00-13:00 and 15:00-19:00) for
+ * a doctor who has set none. Days off get none. Slots that already exist (booked, held, blocked) are left as they
+ * are, and a new one is never made over any part of one (a 30-minute slot booked before 4 Dec 2026 keeps its time
+ * and the grid steps around it); changing hours removes only open future slots (routes/availability.ts).
  */
 export async function prepareSlots(date: string) {
   await sql`update doctor_slots set status = 'Available', held_by = null, held_until = null
             where status = 'Held' and held_until < now()`;
+  const step = sql`make_interval(mins => ${SLOT_MINUTES})`;
   await sql`
     insert into doctor_slots (doctor_id, slot_date, start_time, end_time)
-    select d.id, ${date}::date, t::time, (t + interval '30 minutes')::time
+    select d.id, ${date}::date, g.t::time, (g.t + ${step})::time
     from doctors d
     cross join lateral (
-      select generate_series(timestamp '2000-01-01' + h.start_time,
-                             timestamp '2000-01-01' + h.end_time - interval '30 minutes', interval '30 minutes') as t
+      select generate_series(timestamp '2000-01-01' + h.start_time, timestamp '2000-01-01' + h.end_time - ${step}, ${step}) as t
       from doctor_hours h where h.doctor_id = d.id and h.weekday = extract(isodow from ${date}::date)
       union all
-      select generate_series(timestamp '2000-01-01 10:00', timestamp '2000-01-01 12:30', interval '30 minutes')
-      where not exists (select 1 from doctor_hours h where h.doctor_id = d.id) and extract(isodow from ${date}::date) < 7
-      union all
-      select generate_series(timestamp '2000-01-01 15:00', timestamp '2000-01-01 18:30', interval '30 minutes')
+      select generate_series(timestamp '2000-01-01' + r.starts, timestamp '2000-01-01' + r.ends - ${step}, ${step})
+      from (values (time '10:00', time '13:00'), (time '15:00', time '19:00')) r(starts, ends)
       where not exists (select 1 from doctor_hours h where h.doctor_id = d.id) and extract(isodow from ${date}::date) < 7
     ) g
     where d.active
       and not exists (select 1 from doctor_days_off o where o.doctor_id = d.id and o.day = ${date}::date)
+      and not exists (select 1 from doctor_slots o where o.doctor_id = d.id and o.slot_date = ${date}::date
+                        and o.start_time < (g.t + ${step})::time and o.end_time > g.t::time)
     on conflict do nothing`;
 }
 
@@ -152,6 +155,9 @@ async function appointmentFor(c: Context, me: AuthUser) {
 careRoutes.get("/schedule/available-slots", async (c) => {
   const me = await requirePatient(c);
   const date = bookableDate(c.req.query("date"));
+  // a follow-up opens 25 days after the last consultation (lib/booking.ts): no earlier day is offered
+  const from = await followUpFrom(sql, me.id);
+  if (from && date < from) return ok(c, []);
   await prepareSlots(date);
   // before the patient has a doctor every doctor's times merge (one slot per start time); after, only their doctors'
   const team = sql`select doctor_id from care_team_doctors where patient_id = ${me.id}`;
@@ -197,6 +203,7 @@ careRoutes.put("/schedule/book", async (c) => {
         and exists (select 1 from care_team_doctors t where t.patient_id = ${me.id})
         and s.doctor_id not in (select t.doctor_id from care_team_doctors t where t.patient_id = ${me.id})`;
     if (other) fail(400, "Choose one of your doctor's times.");
+    await checkFollowUp(tx, me.id, slotId);
     const booked = await bookAppointment(tx, {
       patientId: me.id, slotId, reason: input.reason, consultationType: input.consultationType, prepaid: first,
     });
@@ -221,6 +228,8 @@ careRoutes.patch("/appointments/:appointmentId/reschedule", async (c) => {
     if (a.status !== "Booked" && a.status !== "InProgress") fail(400, "Only a booked consultation can be moved.");
     const [slot] = await tx`select doctor_id from doctor_slots where id = ${slotId}`;
     if (!slot || slot.doctor_id !== a.doctor_id) fail(400, "Choose one of the same doctor's times.");
+    // a follow-up moves only to a day it may be booked for (counted without the one being moved)
+    await checkFollowUp(tx, me.id, slotId, appointmentId);
     const [taken] = await tx`
       update doctor_slots s set status = 'Booked', held_by = null, held_until = null
       where s.id = ${slotId} and (s.status = 'Available' or (s.status = 'Held' and (s.held_by = ${me.id} or s.held_until < now())))
@@ -465,6 +474,9 @@ careRoutes.get("/video/appointments/:appointmentId/join", async (c) => {
   let link = mockJoinLink(a.id, role, name);
   // recording (19 Nov 2026 call: optional, only if the patient is ready for it): the patient says yes or no on
   // their Join screen, for this call. ?record=1 is their yes, ?record=0 their no (a yes taken back stops it).
+  // The sign-up consent (RECORDING, ticked for them, 3 Dec 2026 call) only sets where that question starts: a
+  // pre-ticked box is a weak consent under the DPDP Act 2023, which asks for a clear affirmative action, so the yes
+  // relied on is this one, given for this call. Counsel to confirm.
   const said = role === "patient" ? c.req.query("record") : undefined;
   let consentAt: Date | null = a.recording_consent_at ?? null;
   if (said === "1" && !consentAt) {

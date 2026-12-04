@@ -6,7 +6,8 @@
  * Only a patient whose report is approved can book (GET /api/eligibility); anyone else sees where
  * they are and what is next. A first consultation not yet paid for (the own-report path) goes to
  * checkout with the slot (CONSULTATION_FEE; the backend holds it, then books it once paid);
- * otherwise the slot is booked straight away (PUT /api/schedule/book).
+ * otherwise the slot is booked straight away (PUT /api/schedule/book). A follow-up opens 25 days after
+ * the last consultation (`followUpFrom` on the eligibility): the times start that day (TimeCard).
  */
 
 import { useState } from "react";
@@ -95,6 +96,7 @@ export default function BookAppointmentView() {
           <ReasonFields reason={note} onReasonChange={setNote} />
         </Card>
         <TimeCard
+          from={eligibility?.followUpFrom}
           confirmLabel={mustPay ? "Pay and book" : "Book"}
           note={
             mustPay

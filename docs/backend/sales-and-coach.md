@@ -96,7 +96,7 @@ migration `20261123000500`.
 
 ## Recording a call
 
-The patient ticks "Record this call" on their Join screen, each call; unticked by default. `startRecording` asks
+The patient ticks "Record this call" on their Join screen, each call; ticked to start with when they agreed to recording at sign-up (3 Dec 2026, below), else not. `startRecording` asks
 100ms with no body first and, when 100ms wants a `meeting_url` (composite recording not switched on in the
 template), again with the room's own link, where the recorder joins as a guest named "Recording".
 
@@ -147,3 +147,73 @@ last medicine order, the plan, the coach. Never a report, a lab value, the presc
 
 ### Drug list
 Every order line now carries `productId` (the ERP's Product ID, `medicines.sku`) for the ERP link.
+
+## 3 Dec 2026 call: profiles, 20-minute slots, the 25-day follow-up, lead filters, recording consent
+
+Migration `20261204000400_profiles_slots.sql`. Code: `lib/booking.ts`, `routes/admin.ts`, `routes/ops.ts`,
+`routes/care.ts`, `routes/sales.ts`, `routes/consultations.ts`, `routes/patient.ts`. Deployed check: the steps marked
+"3 Dec 2026" in `supabase/tests/sales_coach_journey.py`.
+
+### Doctor details (the client's onboarding form)
+- `doctors` gains `email`, `clinic_name`, `clinic_pincode`, `home_address`, `signature_url`, `socials`,
+  `patients_treated`. The clinic address is `practice_address`, years of experience `experience`, the council
+  `council`; all of them are now on admin's form (Doctors, Add doctor or Edit), in four groups: Who they are,
+  Registration, Clinic, Shown to patients. `POST/PATCH /api/admin/doctors` take them (camelCase, `clinicAddress` for
+  `practice_address`; an empty value clears one).
+- Email, home address and signature are the team's only and never reach a patient. The photo is drawn on cards sent
+  to patients, so `photo_url` is an absolute https link or a site path starting with "/" (anything else is refused).
+- `POST /api/admin/uploads` (admin, multipart `file`, `kind`): `photo` lands in the public-read `staff-photos` bucket
+  and answers its public link; `signature` lands in the private `staff-signatures` bucket and answers a path, sent as
+  `signatureUrl` with the save. `GET /api/admin/doctors/:id/signature` streams it back, to admin only. JPEG or PNG,
+  read from the file's bytes, 5 MB at most.
+- A doctor's hours from admin's screens: Doctors, the doctor's Hours (a doctor just added opens on it): which days,
+  from, until (`PUT /api/doctor/availability?doctorId=`). Days off and split days stay on the doctor's own page.
+  The steps to add a doctor who works 5 pm to 8 pm every day: Doctors, Add doctor, fill in at least the full name,
+  mobile, registration number and specialisation, Add doctor; the hours open under their name: Every day, From 5 pm,
+  Until 8 pm, Save hours. They sign in with that mobile number.
+
+### The counsellor card (salespeople)
+`salespeople` gains `photo_url`, `title`, `experience`, `patients_served`, `about`, `helps_with text[]`, for the
+"meet your counsellor" card their patients are sent. Admin fills them on the sales team sheet (Team, Sales team, Add
+or Edit: "Card sent to their patients"); `GET /api/admin/salespeople` answers them as `photoUrl`, `title`,
+`experience`, `patientsServed`, `about`, `helpsWith`, and `POST`/`PATCH` take them (`helpsWith` as a list or one
+comma-separated line). Each row says "Card ready" (photo, title and how they work) or "Card details missing".
+
+### Consultation slots are 20 minutes
+- `prepareSlots` builds 20-minute slots (`lib/booking.ts` `SLOT_MINUTES`) from each doctor's hours, and never builds
+  one over any part of a slot that exists (booked, held, or a time a cancelled consultation still points to). The
+  migration removed the open 30-minute slots still to come; booked ones keep their time.
+- The call does not end at the slot's end: the doctor's part is about 20 minutes, then the salesperson (counsellor)
+  carries on in the same room, about an hour in all. The room closes only when the doctor presses End (or admin
+  cancels). The doctor's page, the patient's Join and Home keep the call open 90 minutes from its start
+  (`routes/consultations.ts` `callOpenOf`, `routes/home.ts`, the app's `isCallJoinable`); a salesperson can join up
+  to 2 hours from the start, as before.
+
+### A follow-up is booked for 25 days or more after the last consultation
+- Plans include one doctor consultation a month; medicine takes 4 to 5 days to deliver. `lib/booking.ts`
+  (`FOLLOW_UP_DAYS`, `followUpFrom`, `checkFollowUp`) is the one place: the next consultation is for a day at least
+  25 days after the last one that took place (ended, or the doctor came into the room) or is still to come; a missed
+  one never counts, and the first consultation is unaffected. Admin's follow-up list (`GET /admin/calls`) counts the
+  same 25 days.
+- It holds for the patient (`GET /schedule/available-slots` offers no earlier day, `PUT /schedule/book`, the
+  reschedule and a `CONSULTATION_FEE` checkout refuse one) and for their salesperson (`GET /sales/patients/:id/slots`
+  answers `opensOn` and no times before it, `POST /sales/patients/:id/consultations` and the move refuse one). The
+  refusal, and the screens, say it in words: "The next consultation can be booked from 29 Dec." An admin (or the
+  consultations desk) can still book earlier; admin's booking form shows the day it opens.
+- `GET /api/eligibility` answers `followUpFrom` and the patient's booking page starts its days there with the same
+  sentence. The salesperson's slots answer `why` with the sentence when no day of the coming week can be booked;
+  the lead's page (`src/features/sales/LeadPage.tsx`) can use `opensOn` to drop the earlier days.
+
+### Lead list filters
+Under the search: Nano plan (paid, not paid), Blood test (pending, booked, done), Consultation (pending, booked,
+done), Sales call (not called, called, then each status), with the count of leads they leave and one Clear. They
+replace the status dropdown and stay in the address. "Added by the team" (put through without the Nano plan) is its
+own tab and is out of In progress and On a plan. All of it in the browser (`src/features/sales/leadWords.ts`).
+
+### Call recording consent
+The AI scribe consent is gone. `RECORDING` ("Call recording") is the first optional consent, ticked by default on
+the free check and in onboarding, and the patient can untick it (consent wording version `2026-12`). With it, the
+Join screen's "Record this call" starts ticked (`GET /api/patient/profile` `recordCalls`); the patient can untick it
+for that call, and `?record=1|0` on the join is what counts. A pre-ticked box is a weak consent under the DPDP Act
+2023, which asks for a clear affirmative action, so the per-call yes on the Join screen is the one relied on (counsel
+to confirm).

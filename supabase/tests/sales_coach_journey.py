@@ -17,9 +17,11 @@ the test people behind; remove them when the pilot is cleaned.
                 the doctor and the patient read them; a coach never sees the sale
   calls         admin books with the salesperson -> the call is listed -> its links -> the salesperson joins
   prescription  one month at most, plan or not
+  3 Dec 2026    open times are 20 minutes and never overlap; a follow-up opens 25 days after the last consultation:
+                the salesperson is told the day in words and refused earlier, an admin may still book earlier
 """
 import json, os, sys, time, urllib.request, urllib.error
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 BASE = os.environ.get("BASE", "https://wcsglsrjixfrobujchen.supabase.co/functions/v1").rstrip("/")
 OTP = os.environ["OTP"]
@@ -379,6 +381,11 @@ def main():
     if not free:
         print("SKIP the calls (the test doctor has no free times in the next week)")
     else:
+        # 3 Dec 2026: consultation times are 20 minutes (a 30-minute one booked before stays), and none overlaps another
+        mins = lambda t: int(t[:2]) * 60 + int(t[3:5])
+        rows = sorted(call("GET", f"/api/schedule/slots/{doctor_id}/{day}", admin)[1]["data"], key=lambda x: x["StartTime"])
+        step("open times are 20 minutes long", all(mins(x["EndTime"]) - mins(x["StartTime"]) == 20 for x in rows if x["Status"] == "Available"), rows)
+        step("and no two times overlap", all(mins(a["EndTime"]) <= mins(z["StartTime"]) for a, z in zip(rows, rows[1:])), rows)
         s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[0]["SlotId"], "salespersonId": sid2})
         step("admin books a consultation and names the salesperson on it", s == 200, b)
         cid = b["data"]["appointmentId"]
@@ -416,6 +423,61 @@ def main():
         step("a first consultation waits for the report to be reviewed", s == 200 and "report is reviewed" in (b["data"]["why"] or ""), b)
         s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[0]["SlotId"]})
         step("so the salesperson cannot book it yet", s == 409, b)
+        # 3 Dec 2026: a follow-up opens 25 days after the last consultation; an admin may still book earlier
+        s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[0]["SlotId"]})
+        step("admin books the consultation again", s == 200, b)
+        held = b["data"]["appointmentId"]
+        call("GET", f"/api/video/appointments/{held}/join", doctor)
+        s, b = call("POST", f"/api/video/appointments/{held}/end", doctor)
+        step("the doctor holds it and ends it", s == 200, b)
+        opens = (date.fromisoformat(day) + timedelta(days=25)).isoformat()
+        step("admin's sheet says the next one opens 25 days after it", sheet().get("followUpFrom") == opens, sheet().get("followUpFrom"))
+        s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
+        step("the salesperson is told in words when the next one can be booked, with no earlier times",
+             s == 200 and "can be booked from" in (b["data"]["why"] or "") and b["data"]["opensOn"] == opens and b["data"]["slots"] == [], b)
+        if len(free) > 1:
+            s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[1]["SlotId"]})
+            step("and cannot book one earlier", s == 409 and "can be booked from" in (b or {}).get("message", ""), b)
+            s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[1]["SlotId"]})
+            step("an admin still can (side effects are seen through the coach)", s == 200, b)
+            call("POST", f"/api/admin/consultations/{b['data']['appointmentId']}/cancel", admin, {"reason": "Test: the 25-day rule"})
+
+    # ---------------------------------------------------------------- the range report (3 Dec 2026 call)
+    s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
+    step("the salesperson opens the range report form: the markers and the plans",
+         s == 200 and len(b["data"]["markers"]) >= 40 and b["data"]["plans"], b)
+    rr_plan = b["data"]["plans"][0]["id"]
+    s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller)
+    step("another salesperson cannot", s == 404, b)
+    values = [{"code": c, "name": "", "value": v, "unit": "", "low": None, "high": None} for c, v in
+              {"HBA1C": 5.9, "FBS": 104, "INSULIN": 18.6, "TG": 186, "HDL": 39, "LDL": 136, "TC": 212, "TSH": 3.1, "SGPT": 48}.items()]
+    form = {"age": 38, "heightCm": 162, "weightKg": 84, "planId": rr_plan, "medicine": None}
+    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values[:2]})
+    step("a report needs at least three values", s == 422, b)
+    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values, "medicine": "Not prescribed 5 mg"})
+    step("and never names a medicine that is not on their prescription", s == 422, b)
+    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values})
+    step("the report is made", s == 200 and b["data"]["id"], b)
+    rid = b["data"]["id"]
+    s, b = call("GET", f"/api/range-reports/{rid}", seller2)
+    r = b["data"]["report"] if s == 200 else {}
+    step("it works out BMI, HOMA-IR and the hidden markers from the values",
+         s == 200 and r["patient"]["bmi"] == 32 and any(x["code"] == "HOMA" and x["value"] == "4.8" for x in r["out"])
+         and [h["value"] for h in r["hidden"]] == ["4.8", "0.32", "9.18", "37"] and r["possible"] is None, b)
+    s, b = call("GET", f"/api/range-reports/{rid}", patient)
+    step("the patient cannot open it before it is shared", s == 404, b)
+    s, b = call("GET", f"/api/range-reports/{rid}", seller)
+    step("nor can another salesperson", s == 404, b)
+    s, b = call("POST", f"/api/sales/range-reports/{rid}/send", seller2)
+    step("the salesperson shares it", s == 200, b)
+    s, b = call("GET", f"/api/range-reports/{rid}", patient)
+    step("now the patient opens it, without the staff's fields", s == 200 and b["data"]["canSend"] is False and b["data"]["mobile"] is None, b)
+    s, b = call("GET", "/api/range-reports/mine", patient)
+    step("and it is the one on their Reports page", s == 200 and b["data"]["id"] == rid, b)
+    s, b = call("GET", f"/api/admin/medicine/messages?patientId={pid}", admin)
+    step("a WhatsApp message about it is queued or sent", s == 200 and "RANGE_REPORT" in str(b), str(b)[:300])
+    s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
+    step("the next report starts from the values confirmed last time", s == 200 and len(b["data"]["values"]) == len(values) and b["data"]["last"]["sent"], b)
 
     # ---------------------------------------------------------------- off the team: signed out at once
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"active": False})
