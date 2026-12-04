@@ -11,6 +11,9 @@ const ANDROID_FIREBASE = process.env.GOOGLE_SERVICES_JSON ?? "./firebase/google-
 const hasFirebase = existsSync(IOS_FIREBASE) && existsSync(ANDROID_FIREBASE);
 const BUNDLE_ID = "com.inrangemed.app";
 const SAGE = "#E1E7E3";
+// test builds that talk to the local API on the developer's Mac (eas.json profile "local"): plain HTTP to
+// 10.0.2.2 is allowed for that variant only; every store build stays HTTPS-only
+const isLocal = process.env.APP_VARIANT === "local";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -90,7 +93,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         // React Native Firebase needs static frameworks on iOS
         ios: { deploymentTarget: "15.1", useFrameworks: "static" },
-        android: { minSdkVersion: 24, targetSdkVersion: 36, compileSdkVersion: 36 },
+        android: { minSdkVersion: 24, targetSdkVersion: 36, compileSdkVersion: 36, usesCleartextTraffic: isLocal },
       },
     ],
     ...(hasFirebase ? ["@react-native-firebase/app", "@react-native-firebase/auth"] : []),
