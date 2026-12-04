@@ -1,0 +1,13 @@
+appId: com.inrangemed.app
+---
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- tapOn:
+    text: "Sign out"
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: "send-code"
+    timeout: 10000

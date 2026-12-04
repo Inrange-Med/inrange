@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { Text } from "./Text";
@@ -72,7 +72,9 @@ export function Screen({
     : undefined;
   return (
     <SafeAreaView style={styles.page} edges={["top", "left", "right"]} testID={testID}>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      {/* "padding" on both: Android draws edge to edge, so the window no longer resizes for the keyboard by itself
+          and the footer button would sit under it (found on the emulator, 4 Dec 2026) */}
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
         {scroll ? (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
             {head}

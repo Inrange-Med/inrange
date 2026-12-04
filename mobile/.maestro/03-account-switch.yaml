@@ -12,11 +12,13 @@ name: A second patient never sees the first patient's data
     text: "Sign out"
     index: 1
 - extendedWaitUntil:
-    visible: "Send code"
+    visible:
+      id: "send-code"
     timeout: 10000
 - tapOn: "Mobile number, ten digits"
 - inputText: ${MOBILE_B}
-- tapOn: "Send code"
+- tapOn:
+    id: "send-code"
 - extendedWaitUntil:
     visible: "Enter the code"
     timeout: 20000

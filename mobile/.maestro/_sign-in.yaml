@@ -1,10 +1,19 @@
 appId: com.inrangemed.app
 ---
+# no clearState: it would also wipe a downloaded over-the-air update; a signed-in session is signed out instead
 - launchApp:
-    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible: "(Home|Mobile number, ten digits)"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Home"
+    file: _sign-out.yaml
 - tapOn: "Mobile number, ten digits"
 - inputText: ${MOBILE}
-- tapOn: "Send code"
+- tapOn:
+    id: "send-code"
 - extendedWaitUntil:
     visible: "Enter the code"
     timeout: 20000

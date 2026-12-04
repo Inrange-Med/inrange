@@ -10,9 +10,11 @@ name: Sign out returns to sign-in for good
     text: "Sign out"
     index: 1
 - extendedWaitUntil:
-    visible: "Send code"
+    visible:
+      id: "send-code"
     timeout: 10000
 - back
 - assertNotVisible: "Records"
 - launchApp
-- assertVisible: "Send code"
+- assertVisible:
+    id: "send-code"

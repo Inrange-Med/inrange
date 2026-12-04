@@ -1,0 +1,8 @@
+appId: com.inrangemed.app
+name: Home for one seeded state (screenshot)
+---
+- runFlow: _sign-in.yaml
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/home
+- scroll
+- takeScreenshot: ${OUT}/home-scrolled
