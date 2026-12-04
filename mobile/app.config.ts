@@ -26,7 +26,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: "light",
   backgroundColor: SAGE,
   icon: "./assets/images/icon.png",
-  runtimeVersion: { policy: "appVersion" },
+  // over-the-air updates reach only builds with the same native code (a fingerprint of it), never by app
+  // version: an update needing a native module an older build lacks would crash it (found on the emulator,
+  // 4 Dec 2026: "Cannot find native module ExpoIntentLauncher")
+  runtimeVersion: { policy: "fingerprint" },
   updates: { url: "https://u.expo.dev/e07f4409-3b15-4bd1-a7ce-0fe7f50a30db" },
   ios: {
     bundleIdentifier: BUNDLE_ID,
