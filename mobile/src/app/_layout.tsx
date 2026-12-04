@@ -5,6 +5,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { loadSession } from "@/lib/session/authSession";
 import { color } from "@m/kit";
@@ -36,12 +37,14 @@ function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <KeyboardProvider>
         <StatusBar style="dark" />
         <UpdateGate>
           <AppLock>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} />
           </AppLock>
         </UpdateGate>
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
