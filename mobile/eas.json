@@ -11,12 +11,6 @@
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
-    "development": {
-      "extends": "base",
-      "developmentClient": true,
-      "distribution": "internal",
-      "channel": "development"
-    },
     "preview": {
       "extends": "base",
       "distribution": "internal",
