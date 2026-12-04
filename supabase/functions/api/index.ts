@@ -8,6 +8,7 @@ import { sql, withDb } from "./lib/db.ts";
 import { live } from "./lib/env.ts";
 import { auth } from "./routes/auth.ts";
 import { patientRoutes } from "./routes/patient.ts";
+import { accountRoutes } from "./routes/account.ts";
 import { careRoutes } from "./routes/care.ts";
 import { labRoutes } from "./routes/labs.ts";
 import { paymentRoutes } from "./routes/payments.ts";
@@ -87,6 +88,7 @@ app.get("/api/health", (c) => c.json({
 
 app.route("/api/auth", auth);
 app.route("/api", patientRoutes);
+app.route("/api", accountRoutes);
 app.route("/api", careRoutes);
 app.route("/api", labRoutes);
 app.route("/api", paymentRoutes);

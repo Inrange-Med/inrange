@@ -38,3 +38,10 @@ export async function downloadFile(bucket: string, path: string): Promise<Respon
   }
   return res;
 }
+
+/** Removes a stored file (account deletion). A missing file counts as removed. */
+export async function deleteFile(bucket: string, path: string): Promise<boolean> {
+  const res = await fetch(`${env.supabaseUrl}/storage/v1/object/${bucket}/${objectPath(path)}`, { method: "DELETE", headers: headers() });
+  await res.body?.cancel();
+  return res.ok || res.status === 404;
+}
