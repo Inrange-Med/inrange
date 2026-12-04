@@ -97,10 +97,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     "expo-secure-store",
     ["expo-local-authentication", { faceIDPermission: "inrange can use Face ID to lock the app, if you turn it on in Profile." }],
-    ["expo-image-picker", { photosPermission: "inrange opens your photos only when you choose a lab report to upload.", cameraPermission: "inrange uses the camera to photograph a lab report." }],
+    ["expo-image-picker", { photosPermission: "inrange opens your photos only when you choose a lab report to upload.", cameraPermission: "inrange uses the camera for your video consultation and to photograph a lab report." }],
     "expo-sharing",
     ["expo-camera", { cameraPermission: "inrange uses the camera for your video consultation and to photograph a lab report.", microphonePermission: "inrange uses the microphone so your doctor can hear you in a video consultation.", recordAudioAndroid: true, barcodeScannerEnabled: false }],
-    ["expo-calendar", { calendarPermission: "inrange adds your consultation to your calendar when you ask it to." }],
+    ["expo-calendar", { calendarPermission: "inrange adds your consultation to your calendar when you ask it to.", remindersPermission: false }],
     [
       "expo-build-properties",
       {

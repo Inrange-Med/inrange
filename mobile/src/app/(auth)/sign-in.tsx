@@ -3,8 +3,9 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { errorMessage } from "@/lib/http/apiClient";
+import { takeSessionEndedNotice } from "@/lib/session/authSession";
 import { sendOtp } from "@/services/authService";
-import { Button, Headline, PhoneField, Screen, Text, Wordmark, color, space } from "@m/kit";
+import { Button, Headline, Notice, PhoneField, Screen, Text, Wordmark, color, space } from "@m/kit";
 
 const SITE = "https://inrangemed.com";
 
@@ -13,6 +14,8 @@ export default function SignIn() {
   const [mobile, setMobile] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // signed out by the server (expired or revoked): say so once, or the patient wonders why they are back here
+  const [ended] = useState(takeSessionEndedNotice);
   const valid = /^[6-9]\d{9}$/.test(mobile);
 
   const send = async () => {
@@ -37,6 +40,7 @@ export default function SignIn() {
       <View style={styles.top}>
         <Wordmark height={30} />
       </View>
+      {ended ? <Notice tone="info" title="You were signed out" body="For your privacy, sign in again to continue." /> : null}
       <Headline first="see what's in range." second="and what isn't." />
       <Text variant="body">Sign in with your mobile number. We text you a 6-digit code.</Text>
       <PhoneField value={mobile} onChange={(v) => { setMobile(v); setError(null); }} error={error} onSubmit={send} />

@@ -209,7 +209,7 @@ export async function apiRequest<TBody = ApiEnvelope<unknown>>(
   // the backend answers a missing or expired sign-in with HTTP 200 and error "NOT_AUTHORISED"; treat it as a 401
   const notAuthorised = response.status === 401 || isNotAuthorisedBody(parsed);
   if (notAuthorised) {
-    if (token && getAccessToken() === token) clearSession();
+    if (token && getAccessToken() === token) clearSession("ended");
     throw new ApiError(
       "Your session has ended. Please sign in again.",
       401,
@@ -312,7 +312,7 @@ export async function apiDownload(path: string, fileName: string): Promise<strin
     if (caught instanceof ApiError) throw caught;
     const message = String((caught as Error)?.message ?? "");
     if (/401|NOT_AUTH/i.test(message)) {
-      if (token && getAccessToken() === token) clearSession();
+      if (token && getAccessToken() === token) clearSession("ended");
       throw new ApiError("Your session has ended. Please sign in again.", 401, null);
     }
     throw new ApiError("This file could not be opened. Check your connection and try again.", 0, null);

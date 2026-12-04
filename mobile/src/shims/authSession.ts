@@ -123,11 +123,21 @@ export function updateSessionUser(changes: Partial<SessionUser>) {
 }
 
 /** Signs out on this phone: the token and every cached record go (failure mode 1 in the plan). */
-export function clearSession() {
+export function clearSession(reason?: "ended") {
+  endedNotice = reason === "ended";
   token = null;
   user = null;
   persist();
   announce();
+}
+
+let endedNotice = false;
+
+/** True once after the server ended the session (expired, revoked or signed out elsewhere), so sign-in can say why. */
+export function takeSessionEndedNotice(): boolean {
+  const shown = endedNotice;
+  endedNotice = false;
+  return shown;
 }
 
 export function homePathFor(role: UserRole) {

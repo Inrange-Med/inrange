@@ -3,6 +3,7 @@
  * src/lib/brand/tokens.ts), so the app and the site can never drift. Brand kit v2: sage page, white
  * cards, ink type, green only for the plus, "in range" moments and the main button.
  */
+import { Platform } from "react-native";
 import { tokens } from "@/lib/brand/tokens";
 
 const c = tokens.color;
@@ -42,8 +43,8 @@ export const radius = { card: tokens.radius.surface, media: tokens.radius.media,
 /** 4-point spacing; screens use 20 at the edges (the web's phone gutter). */
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28, xxxl: 40 } as const;
 
-/** Apple HIG and Material: nothing tappable under 44 points. */
-export const TAP = 44;
+/** Nothing tappable under the platform minimum: 44 points on iPhone (HIG), 48 dp on Android (Material). */
+export const TAP = Platform.OS === "android" ? 48 : 44;
 
 export const type = {
   title: { fontFamily: font.bold, fontSize: 30, lineHeight: 33, letterSpacing: -1.2 },
