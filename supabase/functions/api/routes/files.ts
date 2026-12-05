@@ -12,7 +12,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { fail, intParam } from "../lib/http.ts";
-import { requireUser } from "../lib/auth.ts";
+import { hidden, requireUser } from "../lib/auth.ts";
 import type { AuthUser } from "../lib/auth.ts";
 import { downloadFile } from "../lib/storage.ts";
 import { treatedIds } from "./doctor.ts";
@@ -24,7 +24,7 @@ const missing = (): never => fail(404, "This file is not available.");
 /** The patient themself, a doctor treating them, or (when `admins`) an admin; anyone else is refused. */
 async function mayOpen(me: AuthUser, patientId: number, admins: boolean) {
   if (me.id === patientId) return;
-  if (me.role === "ADMIN" && admins) return;
+  if (me.role === "ADMIN" && admins && !(await hidden(me, patientId))) return; // real data only: not a test patient's
   if (me.role === "DOCTOR") {
     const [row] = await sql`select 1 from (${treatedIds(me.id)}) t where t.patient_id = ${patientId}`;
     if (row) return;

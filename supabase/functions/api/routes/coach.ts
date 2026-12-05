@@ -13,7 +13,7 @@
 import { Hono } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
-import { type AuthUser, requireUser } from "../lib/auth.ts";
+import { type AuthUser, liveOnly, requireUser } from "../lib/auth.ts";
 import { lineView } from "../lib/prescriptions.ts";
 
 export const coachRoutes = new Hono();
@@ -35,7 +35,7 @@ async function patientFor(me: AuthUser, patientId: number) {
       pl.name as plan, ${iso("pl.starts_at")} as plan_starts, ${iso("pl.ends_at")} as plan_ends, pl.starts_at as plan_from,
       pl.doctor_consults, pl.coach_calls, pl.fitness_calls
     from users pu join patient_profiles pp on pp.user_id = pu.id ${planOf}
-    where pu.id = ${patientId} and pu.role = 'PATIENT' ${scope(me)}`;
+    where pu.id = ${patientId} and pu.role = 'PATIENT' ${scope(me)} ${liveOnly(me, "pu.mobile")}`;
   return p ?? fail(404, "That patient was not found.");
 }
 
@@ -58,7 +58,7 @@ coachRoutes.get("/coach/patients", async (c) => {
       to_char(pp.fitness_starts_on, 'YYYY-MM-DD') as "fitnessStartsOn",
       (select count(*) from ops_tasks t where t.patient_id = pu.id and t.status = 'OPEN')::int as "openTasks"
     from users pu join patient_profiles pp on pp.user_id = pu.id ${planOf}
-    where pu.role = 'PATIENT' ${scope(me)}
+    where pu.role = 'PATIENT' ${scope(me)} ${liveOnly(me, "pu.mobile")}
       ${me.role === "ADMIN" ? sql`and (pp.coach_id is not null or pp.fitness_coach_id is not null)` : sql``}
       ${q ? sql`and (lower(${name}) like ${`%${q}%`} or pu.mobile like ${`%${q}%`})` : sql``}
     -- who has waited longest for a call comes first

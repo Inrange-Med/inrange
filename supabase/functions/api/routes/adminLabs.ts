@@ -20,7 +20,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok } from "../lib/http.ts";
-import { requireDesk, requireUser, works } from "../lib/auth.ts";
+import { liveOnly, requireDesk, requireUser, works } from "../lib/auth.ts";
 import * as rc from "../integrations/redcliffe.ts";
 import { bookingQuery, cancelBookingFor, expireHolds, fulfilLabBooking, giveCreditBack, holdBooking, moveBooking, toLabBooking } from "./labs.ts";
 import * as links from "../lib/paymentLinks.ts";
@@ -67,7 +67,9 @@ adminLabRoutes.get("/admin/pipeline", async (c) => {
   // each list is its own plain query, one after the other: a fresh piece of SQL every time, never one shared
   // between queries that run at once
   const base = () => sql`pu.id::text as "patientId", ${name} as "patientName", pu.mobile as "patientMobile", pp.salesperson`;
-  const from = () => sql`from users pu left join patient_profiles pp on pp.user_id = pu.id left join eligibility e on e.user_id = pu.id`;
+  // real data only (lib/auth.ts): the test patients are not in any list
+  const from = () => sql`from (select * from users u where true ${liveOnly(me, "u.mobile")}) pu
+    left join patient_profiles pp on pp.user_id = pu.id left join eligibility e on e.user_id = pu.id`;
   const lists = [
     // signed up and gone quiet before a blood test: no test booked and no report of their own sent in
     sql`select ${base()}, ${iso("pu.created_at")} as since,

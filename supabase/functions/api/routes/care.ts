@@ -32,7 +32,7 @@ import { type AuthUser, requireDoctor, requirePatient, requireUser } from "../li
 import { setEligibility } from "../lib/eligibility.ts";
 import { signedUrl } from "../lib/storage.ts";
 import { priceCart, type CartLine } from "../lib/pharmacy.ts";
-import { bookAppointment, checkFollowUp, followUpFrom, SLOT_MINUTES } from "../lib/booking.ts";
+import { bookAppointment, checkFollowUp, followUpFrom, sameSide, SLOT_MINUTES, teamOnSide } from "../lib/booking.ts";
 import { joinIfFirst } from "../lib/careTeam.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
@@ -159,8 +159,9 @@ careRoutes.get("/schedule/available-slots", async (c) => {
   const from = await followUpFrom(sql, me.id);
   if (from && date < from) return ok(c, []);
   await prepareSlots(date);
-  // before the patient has a doctor every doctor's times merge (one slot per start time); after, only their doctors'
-  const team = sql`select doctor_id from care_team_doctors where patient_id = ${me.id}`;
+  // before the patient has a doctor every doctor's times merge (one slot per start time); after, only their doctors'.
+  // Only doctors on their side: real patients meet real doctors, test patients test doctors (lib/booking.ts).
+  const team = teamOnSide(me.id);
   const rows = await sql`
     select distinct on (s.start_time) s.id as "SlotId", to_char(s.start_time, 'HH24:MI') as "StartTime",
       to_char(s.end_time, 'HH24:MI') as "EndTime", 'Available' as "Status"
@@ -168,6 +169,7 @@ careRoutes.get("/schedule/available-slots", async (c) => {
     where s.slot_date = ${date}::date
       and (s.status = 'Available' or (s.status = 'Held' and s.held_by = ${me.id}))
       and (s.slot_date + s.start_time) > (now() at time zone 'Asia/Kolkata')
+      and ${sameSide("s.doctor_id", me.id)}
       and (not exists (${team}) or s.doctor_id in (${team}))
     order by s.start_time, s.id`;
   return ok(c, rows);
@@ -200,8 +202,7 @@ careRoutes.put("/schedule/book", async (c) => {
     // ponytail: pilot lets follow-ups book without an active plan; require a Subscription here when plans go live
     const [other] = await tx`
       select 1 from doctor_slots s where s.id = ${slotId}
-        and exists (select 1 from care_team_doctors t where t.patient_id = ${me.id})
-        and s.doctor_id not in (select t.doctor_id from care_team_doctors t where t.patient_id = ${me.id})`;
+        and exists (${teamOnSide(me.id)}) and s.doctor_id not in (${teamOnSide(me.id)})`;
     if (other) fail(400, "Choose one of your doctor's times.");
     await checkFollowUp(tx, me.id, slotId);
     const booked = await bookAppointment(tx, {

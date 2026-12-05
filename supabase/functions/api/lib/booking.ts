@@ -1,13 +1,37 @@
 // Slot holds and bookings, shared by the schedule routes (routes/care.ts), sales (routes/sales.ts), the team
 // (routes/ops.ts) and payments (a paid CONSULTATION_FEE books its held slot). All take a postgres.js transaction.
-// Eligibility rules live in the calling route; the one rule kept here is when a follow-up opens, so the patient's
-// own booking and their salesperson's can never disagree.
+// Eligibility rules live in the calling route; the rules kept here are when a follow-up opens, so the patient's
+// own booking and their salesperson's can never disagree, and which doctors a patient may meet (sameSide).
 import type { TransactionSql } from "postgres";
-import type { sql } from "./db.ts";
+import { sql } from "./db.ts";
 import { fail } from "./http.ts";
 import { atIst, dayWords } from "./hours.ts";
+import { testNumber } from "./auth.ts";
 
 type Sql = TransactionSql | typeof sql;
+
+/**
+ * Real patients meet only real doctors, and test patients (TEST_MOBILES) only the test doctors (5 Dec 2026: a real
+ * patient's times used to merge the seeded test doctors'). SQL: the doctor in column `doctorId` is on the same side
+ * as the patient. Every offer of times and every booking checks it; consultations booked before stay as they are.
+ */
+export const sameSide = (doctorId: string, patientId: number) => sql`
+  (select ${testNumber("du.mobile")} from users du where du.id = ${sql(doctorId)})
+    = (select ${testNumber("pu.mobile")} from users pu where pu.id = ${patientId})`;
+
+/** The patient's care team doctors on their side: the doctors they book with, when there is any (SQL, doctor_id). */
+export const teamOnSide = (patientId: number) =>
+  sql`select t.doctor_id from care_team_doctors t where t.patient_id = ${patientId} and ${sameSide("t.doctor_id", patientId)}`;
+
+/** Refuses, in words, a time with a doctor on the other side. Inside holdSlot and bookAppointment, and admin's move. */
+export async function checkSide(tx: Sql, patientId: number, slotId: number) {
+  const [s] = await tx`select ${sameSide("s.doctor_id", patientId)} as ok,
+      (select ${testNumber("pu.mobile")} from users pu where pu.id = ${patientId}) as test
+    from doctor_slots s where s.id = ${slotId}`;
+  if (s && !s.ok)
+    fail(409, s.test ? "That is a real doctor's time. A test patient is booked only with a test doctor."
+      : "That is a test doctor's time. A real patient is booked only with a real doctor.");
+}
 
 const DEFAULT_FEE_RUPEES = 499;
 const HOLD_MINUTES = 15;
@@ -64,6 +88,7 @@ export async function holdSlot(tx: TransactionSql, patientId: number, slotId: nu
   slotId: number; doctorId: number; slotDate: string; startTime: string; endTime: string; feeRupees: number;
 }> {
   await checkFollowUp(tx, patientId, slotId);
+  await checkSide(tx, patientId, slotId);
   const [row] = await tx`
     update doctor_slots s set status = 'Held', held_by = ${patientId},
       held_until = now() + make_interval(mins => ${HOLD_MINUTES})
@@ -79,10 +104,11 @@ export async function holdSlot(tx: TransactionSql, patientId: number, slotId: nu
   };
 }
 
-/** Books the slot for the patient. `prepaid` is informational (payments pass true); checks belong to the caller. */
+/** Books the slot for the patient. `prepaid` is informational (payments pass true); checks belong to the caller, except the doctor's side. */
 export async function bookAppointment(tx: TransactionSql, args: {
   patientId: number; slotId: number; reason?: string | null; consultationType?: string; prepaid?: boolean;
 }): Promise<{ appointmentId: number }> {
+  await checkSide(tx, args.patientId, args.slotId);
   const [slot] = await tx`
     update doctor_slots s set status = 'Booked', held_by = null, held_until = null
     where s.id = ${args.slotId} and ${takeable(tx, args.patientId)}

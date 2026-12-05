@@ -11,12 +11,12 @@
 //                                                       makes one -> { id }; corrected details are saved
 //   POST /sales/range-reports/:id/send                  shares it with the patient (app, and WhatsApp)
 //   GET  /range-reports/mine                            the patient's own latest shared report, or null
-//   GET  /range-reports/:id                             the report: its salesperson, an admin, a treating
-//                                                       doctor, and the patient once it is shared
+//   GET  /range-reports/:id                             the report: its salesperson (or a sales lead), an admin,
+//                                                       a treating doctor, and the patient once it is shared
 import { Hono } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
-import { requireUser } from "../lib/auth.ts";
+import { liveOnly, requireUser } from "../lib/auth.ts";
 import { downloadFile } from "../lib/storage.ts";
 import * as notices from "../lib/notices.ts";
 import { buildReport, cleanValues, markerFor, MARKERS, rangeOf, type Sex, type Value } from "../lib/rangeReport.ts";
@@ -173,10 +173,13 @@ rangeReportRoutes.get("/range-reports/:id", async (c) => {
   const me = await requireUser(c);
   const missing = () => fail(404, "This report is not available.");
   const [r] = await sql`select r.id::text as id, r.patient_id, r.data, r.sent_at is not null as sent, u.mobile,
-      (select s.user_id from patient_profiles pp join salespeople s on s.id = pp.salesperson_id and s.active where pp.user_id = r.patient_id) as seller
-    from range_reports r join users u on u.id = r.patient_id where r.id::text = ${String(c.req.param("id")).slice(0, 40)}`;
+      (select s.user_id from patient_profiles pp join salespeople s on s.id = pp.salesperson_id and s.active where pp.user_id = r.patient_id) as seller,
+      exists (select 1 from salespeople s where s.user_id = ${me.id} and s.active and s.manager) as lead
+    from range_reports r join users u on u.id = r.patient_id where r.id::text = ${String(c.req.param("id")).slice(0, 40)}
+      ${liveOnly(me, "u.mobile")}`;
   if (!r) return missing();
-  const staff = me.role === "ADMIN" || (me.role === "SALES" && r.seller === me.id)
+  // its salesperson, or a sales lead (who reaches every lead)
+  const staff = me.role === "ADMIN" || (me.role === "SALES" && (r.seller === me.id || r.lead))
     || (me.role === "DOCTOR" && (await sql`select 1 from (${treatedIds(me.id)}) t where t.patient_id = ${r.patient_id}`).length > 0);
   if (!staff && !(me.id === r.patient_id && r.sent)) return missing();
   if (staff) await sql`insert into audit_log (patient_id, actor_id, action) values (${r.patient_id}, ${me.id}, 'Opened the range report')`;

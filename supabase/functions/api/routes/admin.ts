@@ -1,4 +1,5 @@
-// The InRange team's admin area. Mounted at /api. Every route: role ADMIN.
+// The inrange team's admin area. Mounted at /api. Every route: role ADMIN. Real data only (lib/auth.ts liveOnly)
+// leaves test patients out of the reviews and test doctors out of the Doctors list.
 //   GET   /admin/reviews                      waiting eligibility reviews (oldest first), the last 20 decided, and
 //                                             patients still waiting on a home blood test (awaitingLab)
 //   POST  /admin/reviews/:patientId           { decision: "APPROVED" | "NOT_APPROVED", note? }
@@ -18,7 +19,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
-import { requireDesk, requireUser } from "../lib/auth.ts";
+import { type AuthUser, liveOnly, livePatient, requireDesk, requireUser } from "../lib/auth.ts";
 import { setEligibility } from "../lib/eligibility.ts";
 import { downloadFile, signedUrl, uploadFile } from "../lib/storage.ts";
 import { MIME, sniff } from "../lib/fileCheck.ts";
@@ -42,7 +43,7 @@ const ist = (d: unknown): string | null =>
 // ---------- eligibility reviews ----------
 
 adminRoutes.get("/admin/reviews", async (c) => {
-  await requireAdmin(c);
+  const me = await requireAdmin(c);
   await refreshWaitingLabs();
   const rows = await sql`
     select e.user_id, e.path, e.stage, e.review_note, e.lab_booking_id, e.updated_at, e.reviewed_at,
@@ -51,7 +52,7 @@ adminRoutes.get("/admin/reviews", async (c) => {
     from eligibility e join users u on u.id = e.user_id
     left join patient_profiles pp on pp.user_id = e.user_id
     left join users rv on rv.id = e.reviewed_by
-    where e.stage = 'UNDER_REVIEW' or (e.stage in ('APPROVED', 'NOT_APPROVED') and e.reviewed_at is not null)
+    where (e.stage = 'UNDER_REVIEW' or (e.stage in ('APPROVED', 'NOT_APPROVED') and e.reviewed_at is not null)) ${liveOnly(me, "u.mobile")}
     order by case when e.stage = 'UNDER_REVIEW' then 0 else 1 end,
       case when e.stage = 'UNDER_REVIEW' then e.updated_at end asc, e.reviewed_at desc
     limit 120`;
@@ -63,7 +64,7 @@ adminRoutes.get("/admin/reviews", async (c) => {
       (select coalesce(json_agg(json_build_object('mobile', ou.mobile, 'samePatient', o.user_id = r.user_id,
           'status', o.review_status, 'uploadedAt', o.uploaded_at) order by o.uploaded_at), '[]')
         from reports o join users ou on ou.id = o.user_id
-        where r.sha256 is not null and o.sha256 = r.sha256 and o.id <> r.id) as same_file
+        where r.sha256 is not null and o.sha256 = r.sha256 and o.id <> r.id ${liveOnly(me, "ou.mobile")}) as same_file
     from reports r join eligibility e on e.user_id = r.user_id
     where r.user_id in ${sql(ids)} and (r.purpose = 'ELIGIBILITY' or (r.lab_booking_id is not null and r.lab_booking_id = e.lab_booking_id))
     order by r.uploaded_at desc` : [];
@@ -95,7 +96,7 @@ adminRoutes.get("/admin/reviews", async (c) => {
   return ok(c, {
     waiting: withReports.filter((r) => r.stage === "UNDER_REVIEW"),
     decided: withReports.filter((r) => r.stage !== "UNDER_REVIEW").slice(0, 20),
-    awaitingLab: await awaitingLab(),
+    awaitingLab: await awaitingLab(me),
     labSimulation: labSimulation(),
   });
 });
@@ -106,7 +107,7 @@ const LAB_STAGES = ["LAB_SCHEDULED", "SAMPLE_COLLECTED"];
  * Patients whose eligibility waits on a home blood test, so the admin sees what is coming. Their
  * report joins the review list by itself once the lab sends it (webhook, or the refresh below).
  */
-async function awaitingLab() {
+async function awaitingLab(me: AuthUser) {
   const rows = await sql`
     select e.user_id, e.stage, u.mobile, coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), u.full_name) as name,
       b.id as booking_id, b.status, to_char(b.slot_date, 'YYYY-MM-DD') as slot_date, b.slot_start, b.slot_end,
@@ -114,7 +115,7 @@ async function awaitingLab() {
     from eligibility e join users u on u.id = e.user_id
     left join patient_profiles pp on pp.user_id = e.user_id
     left join lab_bookings b on b.id = e.lab_booking_id
-    where e.stage in ${sql(LAB_STAGES)}
+    where e.stage in ${sql(LAB_STAGES)} ${liveOnly(me, "u.mobile")}
     order by b.slot_date nulls last, b.slot_start
     limit 60`;
   return rows.map((r) => ({
@@ -241,13 +242,14 @@ function doctorFields(input: DoctorInput, creating: boolean) {
   return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined));
 }
 
-const doctorSelect = () => sql`
+const doctorSelect = (me: AuthUser) => sql`
   select d.id, u.mobile, d.full_name, d.specialization, d.qualification, d.registration_no, d.council, d.experience,
     d.languages, d.about, d.consultation_fee_rupees, d.active, d.email, d.home_address, d.clinic_name, d.practice_address,
     d.clinic_pincode, d.photo_url, d.signature_url is not null as has_signature, d.socials, d.patients_treated,
     not exists (select 1 from doctor_hours h where h.doctor_id = d.id) as uses_default_hours,
     (select count(*)::int from appointments a join doctor_slots s on s.id = a.slot_id
-      where a.doctor_id = d.id and a.status in ('Booked', 'InProgress') and s.slot_date >= ${todayIST()}::date) as upcoming
+      where a.doctor_id = d.id and a.status in ('Booked', 'InProgress') and s.slot_date >= ${todayIST()}::date
+        ${livePatient(me, "a.patient_id")}) as upcoming
   from doctors d join users u on u.id = d.id`;
 
 const toDoctor = (d: Record<string, unknown>) => ({
@@ -262,13 +264,14 @@ const toDoctor = (d: Record<string, unknown>) => ({
 
 adminRoutes.get("/admin/doctors", async (c) => {
   // the consultations desk books with any doctor, so it reads the list too
-  await requireDesk(c, "CONSULTATIONS");
-  const rows = await sql`${doctorSelect()} order by d.active desc, d.full_name`;
+  const me = await requireDesk(c, "CONSULTATIONS");
+  // real data only: the test doctors (TEST_MOBILES) are left out
+  const rows = await sql`${doctorSelect(me)} where true ${liveOnly(me, "u.mobile")} order by d.active desc, d.full_name`;
   return ok(c, rows.map(toDoctor));
 });
 
 adminRoutes.post("/admin/doctors", async (c) => {
-  await requireAdmin(c);
+  const me = await requireAdmin(c);
   const input = await body<DoctorInput>(c);
   const mobile = String(input.mobile ?? "").replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
   if (!/^[6-9]\d{9}$/.test(mobile)) fail(400, "Enter the doctor's 10-digit mobile number.");
@@ -291,12 +294,12 @@ adminRoutes.post("/admin/doctors", async (c) => {
     await tx`insert into doctors ${tx({ id: u.id, ...fields })}`;
     return u.id as number;
   });
-  const [d] = await sql`${doctorSelect()} where d.id = ${id}`;
+  const [d] = await sql`${doctorSelect(me)} where d.id = ${id}`;
   return ok(c, toDoctor(d), "Doctor added");
 });
 
 adminRoutes.patch("/admin/doctors/:doctorId", async (c) => {
-  await requireAdmin(c);
+  const me = await requireAdmin(c);
   const id = intParam(c.req.param("doctorId"), "doctor");
   const fields = doctorFields(await body<DoctorInput>(c), false);
   const [exists] = await sql`select id from doctors where id = ${id}`;
@@ -310,7 +313,7 @@ adminRoutes.patch("/admin/doctors/:doctorId", async (c) => {
       await sql`delete from doctor_slots s where s.doctor_id = ${id} and s.status = 'Available' and s.slot_date >= ${todayIST()}::date
                 and not exists (select 1 from appointments a where a.slot_id = s.id)`;
   }
-  const [d] = await sql`${doctorSelect()} where d.id = ${id}`;
+  const [d] = await sql`${doctorSelect(me)} where d.id = ${id}`;
   return ok(c, toDoctor(d), "Saved");
 });
 
