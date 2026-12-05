@@ -874,9 +874,15 @@
     width: 210mm;
     zoom: 1 !important;
   }
+  /* a hair under A4, and no break after the last sheet: at exactly 297mm a browser's rounding pushed an empty
+     page out after the report (seen in a downloaded PDF, 5 Dec 2026) */
   .sheet {
     width: 210mm;
-    height: 297mm;
+    height: 296.6mm;
     break-after: page;
+    break-inside: avoid;
+  }
+  .sheet:last-child {
+    break-after: auto;
   }
 }
