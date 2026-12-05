@@ -4,8 +4,17 @@ name: Onboarding from a never-onboarded patient (uses NEW)
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "(Home|Mobile number, ten digits)"
+    visible: "(Home|Mobile number, ten digits|Save and exit)"
     timeout: 20000
+# the previous flow may have left a patient mid-onboarding: save and exit to Home, then sign out
+- runFlow:
+    when:
+      visible: "Save and exit"
+    commands:
+      - tapOn: "Save and exit"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 20000
 - runFlow:
     when:
       visible: "Home"
