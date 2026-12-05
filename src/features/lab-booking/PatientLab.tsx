@@ -8,6 +8,8 @@
   for: the patient pays in the app (Home shows it), or on a payment link made here, or admin enters the
   payment ID of money taken another way. Someone whose paid test was cancelled is rebooked on that payment.
   A booked test can be moved (twice) or cancelled here.
+  On admin's patient sheet, and (4 Dec 2026) on the lead's page for their salesperson (`bookOnly`): they book
+  on the payment already made and move a booked test; payments, links and cancelling stay with the team.
 */
 
 import { useState } from "react";
@@ -385,7 +387,13 @@ function TimeForm({
           }
           onClick={save}
         >
-          {busy ? "Saving" : moving ? "Move" : lab.credit ? "Book" : "Hold time"}
+          {busy
+            ? "Saving"
+            : moving
+              ? "Move"
+              : lab.credit
+                ? "Book"
+                : "Hold time"}
         </button>
         <button
           type="button"
@@ -403,9 +411,12 @@ function TimeForm({
 export default function PatientLabSection({
   patientId,
   onChanged,
+  bookOnly = false,
 }: {
   patientId: string;
   onChanged: () => void;
+  /** the salesperson: book on a payment already made, and move; nothing about money, nothing cancelled */
+  bookOnly?: boolean;
 }) {
   const toast = useToast();
   const lab = useApiResource(`patient-lab-${patientId}`, () =>
@@ -531,25 +542,29 @@ export default function PatientLabSection({
                   )}
                   {!open && (
                     <span className={a.actions}>
-                      {b.status === "PAYMENT_PENDING" && !b.paid && (
-                        <>
-                          <button
-                            type="button"
-                            className={a.btn}
-                            disabled={busy}
-                            onClick={() => act(b.id, "payment-link")}
-                          >
-                            Make payment link
-                          </button>
-                          <button
-                            type="button"
-                            className={adminStyles.textBtn}
-                            onClick={() => setDoing({ kind: "paid", id: b.id })}
-                          >
-                            Paid another way
-                          </button>
-                        </>
-                      )}
+                      {!bookOnly &&
+                        b.status === "PAYMENT_PENDING" &&
+                        !b.paid && (
+                          <>
+                            <button
+                              type="button"
+                              className={a.btn}
+                              disabled={busy}
+                              onClick={() => act(b.id, "payment-link")}
+                            >
+                              Make payment link
+                            </button>
+                            <button
+                              type="button"
+                              className={adminStyles.textBtn}
+                              onClick={() =>
+                                setDoing({ kind: "paid", id: b.id })
+                              }
+                            >
+                              Paid another way
+                            </button>
+                          </>
+                        )}
                       {b.status === "BOOKED" && b.reschedulesLeft > 0 && (
                         <button
                           type="button"
@@ -559,16 +574,19 @@ export default function PatientLabSection({
                           Move
                         </button>
                       )}
-                      {(b.status === "BOOKED" ||
-                        b.status === "PAYMENT_PENDING") && (
-                        <button
-                          type="button"
-                          className={adminStyles.textBtn}
-                          onClick={() => setDoing({ kind: "cancel", id: b.id })}
-                        >
-                          Cancel
-                        </button>
-                      )}
+                      {!bookOnly &&
+                        (b.status === "BOOKED" ||
+                          b.status === "PAYMENT_PENDING") && (
+                          <button
+                            type="button"
+                            className={adminStyles.textBtn}
+                            onClick={() =>
+                              setDoing({ kind: "cancel", id: b.id })
+                            }
+                          >
+                            Cancel
+                          </button>
+                        )}
                     </span>
                   )}
                   {open && doing.kind === "move" && (
@@ -691,6 +709,10 @@ export default function PatientLabSection({
               </button>
             </div>
           </div>
+        ) : bookOnly && !lab.data.credit ? (
+          <p className={adminStyles.muted}>
+            Booked once the Nano plan is paid.
+          </p>
         ) : (
           <div className={a.actions}>
             <button
@@ -703,7 +725,7 @@ export default function PatientLabSection({
                 ? `, ${formatRupees(priceRupees)}`
                 : ""}
             </button>
-            {lab.data.credit ? (
+            {bookOnly ? null : lab.data.credit ? (
               <button
                 type="button"
                 className={adminStyles.textBtn}

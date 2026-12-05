@@ -2,7 +2,8 @@
 
 /*
   The sales dashboard (23 and 24 Nov 2026 calls). For a salesperson: the leads assigned to them and nobody
-  else's. For an admin (`admin`): every lead, by salesperson, with the same page for each.
+  else's. For an admin (`admin`): every lead, by salesperson, with the same page for each. A sales lead (`everyone`,
+  on /sales) sees every lead the same way, with whose each one is.
   The list is the team's sheet: one row a lead, one column a fact (Nano plan paid or not, blood test booked or
   not, consultation, call status), the thing to do next on the right. The lists: Not paid (call them, get the Nano
   plan paid), Paid (the care team's turn until the consultation), On a plan. It opens
@@ -12,6 +13,7 @@
   3 Dec 2026 call ("give a filter for every part"): under the search, one dropdown per column (Nano plan, blood
   test, consultation, sales call), how many leads they leave, and one Clear. Leads the team put through without the
   Nano plan have their own tab. Filters and the tab stay in the address, so Back from a lead finds the list as it was.
+  4 Dec 2026 (ads starting): one more filter, where they came from, and the count says how many came from ads.
 */
 
 import { useDeferredValue, useState } from "react";
@@ -26,11 +28,11 @@ import { shortDate, relativeDayName } from "@/lib/format/dateTime";
 import { formatRupees } from "@/lib/format/money";
 import { spacedMobile } from "@/lib/format/phone";
 import { errorMessage } from "@/lib/http/apiClient";
-import { listSalespeople } from "@/services/medicineOpsService";
 import {
   getSalesCallLink,
   listLeads,
   listSalesDays,
+  listSalesTeam,
 } from "@/services/salesService";
 import {
   bloodTestWords,
@@ -53,10 +55,14 @@ import b from "./LeadsBoard.module.css";
 
 export default function LeadsBoard({
   admin = false,
+  everyone = false,
 }: {
   /** every lead, with who has each; the page and its actions are the same */
   admin?: boolean;
+  /** a sales lead on /sales: every lead, with who has each */
+  everyone?: boolean;
 }) {
+  const byPerson = admin || everyone;
   const toast = useToast();
   const [query, setQuery] = useState("");
   const q = useDeferredValue(query.trim());
@@ -71,7 +77,7 @@ export default function LeadsBoard({
       : admin
         ? "all"
         : "todo";
-  const seller = admin ? (params.get("seller") ?? "") : "";
+  const seller = byPerson ? (params.get("seller") ?? "") : "";
   // the filters set, by their key ("status" is the sales call, as before)
   const filters = Object.fromEntries(
     FILTERS.map((f) => [f.key, params.get(f.key) ?? ""]),
@@ -92,7 +98,7 @@ export default function LeadsBoard({
   const leads = useApiResource(`leads-${q}-${seller}`, () =>
     listLeads(q, seller),
   );
-  const team = useApiResource(admin ? "salespeople" : null, listSalespeople);
+  const team = useApiResource(byPerson ? "sales-team" : null, listSalesTeam);
   const days = useApiResource("sales-days", listSalesDays);
   const base = admin ? "/admin/medicine/leads" : "/sales/leads";
 
@@ -113,40 +119,52 @@ export default function LeadsBoard({
   );
   const late = all.filter((lead) => callDue(lead)?.late).length;
   const today = days.data?.[0];
+  // "Came from" offers the sources the leads carry, and keeps one chosen that the list no longer has
+  const sources = [
+    ...new Set([...all.map((lead) => lead.source), filters.source]),
+  ]
+    .filter(Boolean)
+    .sort()
+    .map((value) => ({ value, label: value }));
 
   return (
     <section className={surfaceStyles.panel} aria-label="Leads">
       {today && (
         <details className={p.days}>
           <summary className="num">
-            Today: {today.leads} new, {today.calls} calls, {today.links} links
-            sent, {today.payments} paid
+            Today: {today.leads} new ({today.fromAds} from ads), {today.calls}{" "}
+            calls, {today.links} links sent, {today.payments} paid
             {late > 0 && <strong> {late} not called in 30 minutes</strong>}
           </summary>
-          <table className={p.dayTable}>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col">New leads</th>
-                <th scope="col">Calls</th>
-                <th scope="col">Links sent</th>
-                <th scope="col">Payments</th>
-                <th scope="col">Received</th>
-              </tr>
-            </thead>
-            <tbody className="num">
-              {days.data!.map((d) => (
-                <tr key={d.day}>
-                  <td>{shortDate(d.day)}</td>
-                  <td>{d.leads}</td>
-                  <td>{d.calls}</td>
-                  <td>{d.links}</td>
-                  <td>{d.payments}</td>
-                  <td>{formatRupees(d.rupees)}</td>
+          {/* seven columns: on a phone the table scrolls inside its own box, never the page */}
+          <div className={p.tableWrap}>
+            <table className={p.dayTable}>
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th scope="col">New leads</th>
+                  <th scope="col">From ads</th>
+                  <th scope="col">Calls</th>
+                  <th scope="col">Links sent</th>
+                  <th scope="col">Payments</th>
+                  <th scope="col">Received</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="num">
+                {days.data!.map((d) => (
+                  <tr key={d.day}>
+                    <td>{shortDate(d.day)}</td>
+                    <td>{d.leads}</td>
+                    <td>{d.fromAds}</td>
+                    <td>{d.calls}</td>
+                    <td>{d.links}</td>
+                    <td>{d.payments}</td>
+                    <td>{formatRupees(d.rupees)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
       )}
       <div className={s.tabs}>
@@ -184,7 +202,7 @@ export default function LeadsBoard({
           aria-label="Find a lead by name or mobile"
           onChange={(e) => setQuery(e.target.value)}
         />
-        {admin && (
+        {byPerson && (
           <select
             className={s.input}
             value={seller}
@@ -204,24 +222,28 @@ export default function LeadsBoard({
         )}
       </div>
       <div className={b.filters}>
-        {FILTERS.map((f) => (
-          <label key={f.key} className={b.filter}>
-            {f.label}
-            <select
-              className={s.input}
-              value={filters[f.key]}
-              data-set={Boolean(filters[f.key])}
-              onChange={(e) => put({ [f.key]: e.target.value })}
-            >
-              <option value="">Any</option>
-              {f.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
+        {FILTERS.map((f) => {
+          const options: readonly { value: string; label: string }[] =
+            f.key === "source" ? sources : f.options;
+          return (
+            <label key={f.key} className={b.filter}>
+              {f.label}
+              <select
+                className={s.input}
+                value={filters[f.key]}
+                data-set={Boolean(filters[f.key])}
+                onChange={(e) => put({ [f.key]: e.target.value })}
+              >
+                <option value="">Any</option>
+                {options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
       </div>
       {leads.data && (
         <p className={b.count}>
@@ -270,7 +292,7 @@ export default function LeadsBoard({
                 <th scope="col">Blood test</th>
                 <th scope="col">Consultation</th>
                 <th scope="col">Call status</th>
-                {admin && <th scope="col">Salesperson</th>}
+                {byPerson && <th scope="col">Salesperson</th>}
                 <th scope="col">Do next</th>
               </tr>
             </thead>
@@ -336,7 +358,7 @@ export default function LeadsBoard({
                         </small>
                       )}
                     </td>
-                    {admin && (
+                    {byPerson && (
                       <td data-hide="true">
                         {lead.salesperson ?? "Not assigned"}
                       </td>

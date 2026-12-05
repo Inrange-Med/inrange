@@ -35,6 +35,7 @@ import { signedUrl } from "../lib/storage.ts";
 import { medicineColumns, pendingPlan, searchInventory } from "../lib/pharmacy.ts";
 import { rxItem, signRx } from "../lib/prescriptions.ts";
 import { withForm } from "../lib/medicineSearch.ts";
+import { setWhatsAppAlerts } from "../lib/notify.ts";
 
 export const doctorRoutes = new Hono();
 
@@ -401,12 +402,7 @@ doctorRoutes.put("/doctor/whatsapp", async (c) => {
   const doctor = await doctorOf(c);
   const b = await body<{ on?: unknown }>(c);
   if (typeof b.on !== "boolean") fail(400, "Turn WhatsApp alerts on or off.");
-  await sql.begin(async (tx) => {
-    if (b.on) {
-      const [active] = await tx`select 1 from consents where user_id = ${doctor.id} and consent_type = 'WHATSAPP' and revoked_at is null`;
-      if (!active) await tx`insert into consents (user_id, consent_type, version) values (${doctor.id}, 'WHATSAPP', 'doctor-2026-11')`;
-    } else await tx`update consents set revoked_at = now() where user_id = ${doctor.id} and consent_type = 'WHATSAPP' and revoked_at is null`;
-  });
+  await setWhatsAppAlerts(doctor.id, b.on as boolean, "doctor-2026-11");
   return ok(c, { on: b.on }, b.on ? "WhatsApp alerts on" : "WhatsApp alerts off");
 });
 

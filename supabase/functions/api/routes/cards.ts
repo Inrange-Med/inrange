@@ -24,6 +24,6 @@ cardRoutes.get("/cards/counsellor/:id", async (c) => {
   const [s] = await sql`
     select full_name as name, photo_url as "photoUrl", title, experience, patients_served as "patientsServed", about,
       helps_with as "helpsWith"
-    from salespeople where id = ${id(c.req.param("id"))} and active`;
+    from salespeople where id = ${id(c.req.param("id"))} and active and coalesce(photo_url, '') <> ''`; // a card is public only once it is made: no listing the team by counting ids
   return s ? ok(c, s) : fail(404, "That card was not found.");
 });

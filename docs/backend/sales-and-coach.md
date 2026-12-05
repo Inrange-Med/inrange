@@ -10,9 +10,10 @@ Built from the client call of 23 Nov 2026. Code: `supabase/functions/api/routes/
 | --- | --- | --- |
 | PATIENT | `/patient-dashboard` | their own data only |
 | DOCTOR | `/doctor-dashboard` | patients on whose care team they are |
-| SALES | `/sales` | the patients assigned to them (`patient_profiles.salesperson_id`): contact, doctor and coach names, calls, the current prescription's diagnosis and medicine names, the plan, payment links. Never reports, notes, PDFs or other patients |
+| SALES | `/sales` | the patients assigned to them (`patient_profiles.salesperson_id`): contact, doctor and coach names, calls, the current prescription's diagnosis and medicine names, the plan, payment links, their lab values for the range report (3 Dec 2026), their blood reports and the booking of their home blood test (4 Dec 2026). Never the doctor's notes, a prescription PDF or other patients |
 | COACH | `/coach` | the patients they coach (`coach_id` or `fitness_coach_id`): the plan, the current prescription (read only), the diet chart or exercise plan, calls, remarks, their tasks. Never a sale, a payment or a prescription to write |
-| ADMIN | `/admin` | everything, from the admin area |
+| SALES, sales lead | `/sales` | every lead, and gives a lead to another salesperson (`salespeople.manager`, below) |
+| ADMIN | `/admin` | everything, from the admin area (with "real data only", no test account: Access, below) |
 
 - The API decides on every call (`requireUser` plus each route's own scope); the web shells (`StaffShell`) only keep
   the screens apart. A patient who is not yours answers 404, never 403, so nothing says they exist.
@@ -133,13 +134,13 @@ Admin adds people on the Team page (`/admin/team`): sales team, coaches, operati
 One list of leads with five views (To do, Calls, To close, On a plan, All) and one page per lead. What a salesperson sees
 is what the team's sheet tracks: contact, BMI, what was paid, blood test and report status, the consultation and its
 doctor with Join, whether a prescription was sent and whether it has a GLP-1 medicine, the condition written on it, the
-last medicine order, the plan, the coach. Never a report, a lab value, the prescription or the doctor's notes.
+last medicine order, the plan, the coach. Never the prescription or the doctor's notes (the reports: see 4 Dec 2026 below).
 - After a call (1 Dec 2026 call, the team's sheet): status `FOLLOW_UP` (needs a day), `NO_RESPONSE`, `HOLD` or `LOST` (needs a reason: `NOT_INTERESTED`, `MONEY`, `LATER`, `OTHER`), and a remark (`lead_updates`). A lead's `status` is the last one marked, or `WON` once a payment comes in after it. No status: not called.
-- New sign-ups go by themselves to a salesperson with `new_leads` on (Team, "Gets new leads"), fewest open leads first; test numbers only to test salespeople (`lib/leads.ts`). A lead not called and not paid carries `callBy`: 30 minutes of working time after sign-up. No email is sent when it passes: the list shows "Late" and the count on top.
+- New sign-ups go by themselves to a salesperson with `new_leads` on (Team, "Gets new leads"), fewest open leads first; test numbers only to test salespeople (`lib/leads.ts`). A lead not called and not paid carries `callBy`: 30 minutes of working time after sign-up. When it passes the list shows "Late" and the count on top; a salesperson who turned on WhatsApp alerts also hears about it (5 Dec 2026, below).
 - A number is a lead the moment it is given: the free check's details step posts to `POST /api/leads` (public; name, email, mobile, consent, the answers) before any code. The answers are kept in `lead_captures`, never on the profile (the number is not proven yet); the sales list reads the profile first, then the capture. Each lead says `verified`, `onboardingStep`, `onboardingDone`, age, gender, height, weight, BMI, conditions, what they tried, and the first step they chose.
 - The Nano plan is the first consultation with the blood tests (the cheapest `care_packages` row with lab tests). `nanoPaid`, `nanoPaidAt`, a waiting link (`nanoLinkAt`) and the collection day (`labOn`) are on every lead. `POST /sales/patients/:id/nano-link` makes its payment link (`payment_links.purpose = 'CARE_PACKAGE'`); paid, the patient holds the blood test credit exactly as when they pay in the app.
-- The salesperson books consultations for their own leads (1 Dec 2026): `GET /sales/patients/:id/slots?date=&doctorId=` says whether one can be booked (`why` when not), with which doctors (the care team's, or any while there is none) and the day's free times; `POST /sales/patients/:id/consultations { slotId }` books it; `POST /sales/consultations/:id/move { slotId }` changes the time with the same doctor. The rules are the patient's own: a first consultation needs the report reviewed and the Nano plan paid; one consultation waits at a time. Cancelling stays with admin.
-- `GET /sales/numbers`: the last 7 days of new leads, calls, links sent, payments and rupees received.
+- The salesperson books consultations for their own leads (1 Dec 2026): `GET /sales/patients/:id/slots?date=&doctorId=` says whether one can be booked (`why` when not), with which doctors (the care team's, or any while there is none) and the day's free times; `POST /sales/patients/:id/consultations { slotId }` books it; `POST /sales/consultations/:id/move { slotId }` changes the time with the same doctor. One consultation waits at a time. Cancelling stays with admin. Since 4 Dec 2026 a first consultation no longer waits for the review or the payment (below).
+- `GET /sales/numbers`: the last 7 days of new leads (and, since 4 Dec 2026, `fromAds`), calls, links sent, payments and rupees received.
 - Payment link, or a Razorpay payment ID for money already taken.
 - Sales form, once the plan is paid: customer, plan, amount, payment ID and salesperson come from the payment; the
   salesperson picks the condition and the programme and adds remarks (`PUT /sales/patients/:id/sale-form`).
@@ -217,3 +218,154 @@ Join screen's "Record this call" starts ticked (`GET /api/patient/profile` `reco
 for that call, and `?record=1|0` on the join is what counts. A pre-ticked box is a weak consent under the DPDP Act
 2023, which asks for a clear affirmative action, so the per-call yes on the Join screen is the one relied on (counsel
 to confirm).
+
+## Access (5 Dec 2026)
+
+Migration `20261205000100_access.sql` (`users.live_only`, `salespeople.manager`, both off). Code: `lib/auth.ts`
+(the rule), `lib/booking.ts` (`sameSide`), `routes/ops.ts` (admins, the sales team sheet), `routes/sales.ts`.
+Deployed check: the steps marked "5 Dec 2026" in `supabase/tests/sales_coach_journey.py`.
+
+### Real data only
+- A staff member with `users.live_only` on sees no test account: a test number is one in `TEST_MOBILES` (exact
+  numbers, and prefixes such as `98000*`), whether or not `TEST_OTP` is set. Every list, count and lookup they reach
+  leaves out test patients and what hangs off them (leads, reviews, lab bookings, consultations, payments and links,
+  orders, messages, tasks, the pipeline, the numbers, coach lists) and test staff in team lists (sales team,
+  coaches, operations team, admins, doctors). A salesperson with no sign-in and no real patient counts as test data
+  (the names typed in for test runs, many with no number).
+- One rule, `testNumber` in `lib/auth.ts`, applied with `liveOnly(me, mobileColumn)`, `livePatient(me, patientIdColumn)`
+  and `liveSellers(me, salespeopleAlias)`. A test patient asked for by id answers the same 404 as one that does not
+  exist: `requireUser` checks every `:patientId` route and `?patientId=`, and the routes that name a consultation,
+  task, message, payment link, range report or file check their row. Not checked: the pharmacy's order actions and
+  the blood test booking actions by their own id (changes, reached only from pages that already hide the patient).
+- Set for an admin on the Team page (Admins, "Real data only"), for a salesperson on the sales team sheet. It counts
+  from their next request.
+
+### Real patients and test doctors never meet
+A real patient is offered and booked only with doctors whose number is not a test number, a test patient only with
+test doctors: the patient's own times and booking (`/schedule/available-slots`, `/schedule/book`, a paid
+consultation's hold), the salesperson's (`/sales/patients/:id/slots`, its booking), and admin's booking and move
+(refused in words). A care team doctor on the other side is passed over. Consultations booked before stay as they are.
+
+### Admins
+On the Team page, Admins: name, mobile, Real data only, Remove. Routes (admin only): `GET /api/admin/admins`,
+`POST /api/admin/admins { fullName, mobile, liveOnly? }`, `PATCH /api/admin/admins/:id { liveOnly }`,
+`DELETE /api/admin/admins/:id`. A number already a doctor's, a coach's, a salesperson's, someone's on the operations
+team or a patient's with any history is refused in words. Nobody removes themselves or the last admin. Removed: every
+session ends at once and the number keeps a sign-in that reaches nothing (role OPS with no desks, shown under
+Operations as not on the team); it can be made an admin again. Each change is a row in `audit_log` with no patient.
+
+### The sales lead
+`salespeople.manager` ("Sees every lead" on the sales team sheet, `PATCH /api/admin/salespeople/:id { manager }`).
+A sales lead signs in to `/sales` like any salesperson and reaches every lead (their own "real data only" applies),
+sees the salesperson column and filter, and gives a lead to another salesperson: `GET /api/sales/team`,
+`PATCH /api/sales/patients/:id/salesperson { salespersonId | null }` (an admin or a sales lead; a salesperson gets
+403). Their rank and the sales they make stay theirs; admin's 90% discount stays admin's. A link or a sale they make
+for a lead is credited to the lead's salesperson, else to them. "Real data only" for a salesperson:
+`PATCH /api/admin/salespeople/:id { liveOnly }` (needs their sign-in).
+
+### Making the accounts after a deploy
+- An admin with real data only: `POST /api/admin/admins` with `{ "fullName": "...", "mobile": "98xxxxxxxx", "liveOnly": true }`.
+- A sales lead with real data only: `POST /api/admin/salespeople { "fullName": "...", "mobile": "..." }`, then
+  `PATCH /api/admin/salespeople/:id { "manager": true, "liveOnly": true }` (`id` from the list it answers).
+
+### WhatsApp templates
+Admin's Messages tab has "Send templates to WhatsApp for approval" (`POST /api/admin/whatsapp/templates/sync`) and
+lists each template's state. While WhatsApp is not connected the tab says so, and the route answers the same in words.
+## 4 Dec 2026: booking by hand, the blood report where people look, the salesperson's blood test, where a lead came from
+
+The founder and the head of sales tried the live product: the salesperson could not book a consultation for a real lead
+whose blood report had come back, because booking waited for an admin to approve the report, and the admin could not
+find it. Decisions: "the sales person should be able to just do it manually"; see where leads come from as ads start.
+Code: `routes/sales.ts`, `lib/booking.ts`, `routes/files.ts`, `routes/adminLabs.ts`, `routes/labs.ts`, `routes/admin.ts`,
+`lib/leads.ts`; app: `src/features/sales/`, `src/features/report-review/`, `src/features/lab-booking/PatientLab.tsx`,
+`src/app/FirstTouch.tsx`, `src/lib/onboarding/leadSource.ts`. No migration. Deployed check: the steps marked "4 Dec 2026"
+in `supabase/tests/sales_coach_journey.py`.
+
+### The first consultation is booked by hand, whatever stands open
+- `GET /sales/patients/:id/slots` answers `notes`: what is still open for a first consultation, in words ("Their blood
+  report has not been reviewed yet.", "Their blood report is not in yet.", "The medical team did not approve their blood
+  report.", "The Nano plan is not paid yet.", or for someone who sent their own report "The first consultation is not
+  paid yet."). The lead's page shows them above the times; they never block. `why` is left for what does block: one
+  consultation is already booked, or a follow-up's day is more than a week away.
+- `POST /sales/patients/:id/consultations` books it and answers the same notes after "Consultation booked."; the
+  `audit_log` line says "before the report was reviewed" and/or "before payment" when it went ahead of either.
+- The rules that stay: one upcoming consultation at a time; a follow-up only with their own doctors and only from 25
+  days after the last (`lib/booking.ts`). The booking itself is `bookForPatient` in `lib/booking.ts`, the same as
+  admin's (`routes/ops.ts`): no payment asked, a paid first consultation is marked used, a patient with doctors keeps
+  this one on the team. An admin uses the same sales routes.
+- Not handled (as with admin's booking before): a first consultation booked unpaid, paid for later, leaves
+  `consultation_used` false until a consultation is cancelled or another booking marks it.
+
+### The blood report
+- `GET /sales/patients/:id` answers `reports`: every report on the record (`id`, `title`, `source` LAB_BOOKING or
+  UPLOADED, `file`, `addedAt`, `reviewStatus`, `reviewNote`), the same shape as the patient's own `GET /api/reports`.
+  Opening the lead also asks the lab about a collection whose day has come (at most every 3 minutes).
+- `GET /api/files/reports/:id`: the patient's own salesperson may open it now (the sales panel's own check, `customer()`;
+  anyone else's answers 404). Every opening is written to `audit_log`.
+- `GET /api/admin/patients/:id/review` (admin): `{ review, reports }`, the patient's review exactly as on Reviews (or
+  null) and every report. The lead's page (opened by an admin) and admin's patient sheet show the review with Approve and
+  Not approved right there (`ReviewItem`, the Reviews component, moved to `src/features/report-review/`); the decision is
+  the same `POST /admin/reviews/:patientId`.
+- `GET /api/admin/reviews/waiting` (admin): `{ waiting }`, shown as a count beside Reviews in admin's menu.
+
+Why the report could not be found: the review list (`/admin`, Reviews) only holds a report once it is in our records,
+and a lab report gets there by Redcliffe's webhook or by a refresh. The refresh ran only when someone opened Reviews,
+and only for samples already marked collected: a booking whose pickup webhook never came stayed "booked", was never
+asked about, and its report never arrived. Nothing showed reports on the lead's page or the patient's sheet, and
+Reviews carried no count. Now `refreshAtLab` (`routes/labs.ts`) asks about every booked collection whose day has come
+(in the last 14 days), from the scheduler every 5 minutes, Reviews, a lead's page and the admin patient review; the report shows on the lead's
+page and the patient's sheet; the menu counts what waits. Not verified against the live data (no access from here):
+check the real lead's `lab_bookings` row (status, `report_path`) and `lab_booking_events` to confirm which webhook was
+missed.
+
+### The salesperson books their lead's blood test
+The team's routes (`routes/adminLabs.ts`) take the lead's own salesperson too (`booker`: the desk or an admin, or a
+salesperson for their own lead, else 404): `GET /admin/patients/:id/lab`, `GET /admin/lab/places`, `POST
+/admin/patients/:id/addresses`, `GET /admin/patients/:id/lab/slots`, `POST /admin/patients/:id/lab/bookings` (only on a
+payment already made, `eligibility.lab_credit`; otherwise 409 "The Nano plan is not paid yet..."), `POST
+/admin/lab-bookings/:id/move`. Payment links, "paid another way", the credit, refunds and cancelling stay with the desk.
+The lead's page shows the team's own component (`PatientLab`, `bookOnly`) once the Nano plan is paid and the collection
+is still to book, or booked (to move it).
+
+### Where a lead came from
+- The public site (`src/app/FirstTouch.tsx` in the root layout, public paths only, `lib/onboarding/leadSource.ts`) keeps
+  in sessionStorage, on the first page of a visit and only once: `utm_source`, `utm_medium`, `utm_campaign`,
+  `utm_content`, which click id the address carried (`fbclid` or `gclid`, never the id), the referrer's host name and
+  the landing path. No cookie, nothing sent to anyone else, nothing about health.
+- The free check sends it with the lead (`POST /api/leads`, `source`); `captureLead` cleans it (short plain tags, a bare
+  host name, a site path) into `lead_captures.data.source`, and never replaces a source already saved for that person.
+- `sourceLabel` (`lib/leads.ts`, checked by `deno run --allow-env lib/leads.ts`) makes one label per lead: "Meta ad"
+  (fbclid, or facebook/instagram/meta with a paid medium), "Google ad" (gclid, or google with a paid medium), another
+  "<source> ad" for any paid medium, "Instagram", "Facebook", "Google search", "WhatsApp" (referrer or an unpaid tag),
+  the tag or the referring site otherwise, "Direct" when the visit carried nothing, "Not recorded" when nothing was kept
+  (every lead before this, and anyone who signed in without the free check). Each lead answers `source` and `campaign`.
+  Facebook adds `fbclid` to organic posts too; tag the ads' own links with `utm_medium=paid` if the two need telling apart.
+- The lead's page says "Came from: Meta ad, campaign 'dec-launch'"; the list has a "Came from" filter built from the
+  sources present; the day's count says how many new leads came from ads.
+
+## 5 Dec 2026: WhatsApp alerts to the salesperson
+
+The head of sales asked on the client's calls for the salesperson to be alerted about new leads and about leads
+going late. An email was discussed; the company has no mailbox and WhatsApp is being connected, so it is WhatsApp,
+in the doctor's pattern (Hours > WhatsApp alerts). Code: `lib/notices.ts` (`leadAssigned`), `lib/notify.ts` (the
+re-check), `lib/leads.ts` (`assignNewLead`), `routes/ops.ts` (the salesperson set by hand), `routes/sales.ts`
+(`/sales/whatsapp`), `src/app/sales/components/WhatsAppAlertsSwitch.tsx`. No migration. Templates and rules:
+[whatsapp.md](whatsapp.md).
+
+- **The switch.** "WhatsApp alerts for new leads", one line under the head of the sales panel, on or off.
+  `GET /api/sales/whatsapp` answers `{ on, mobile }`, `PUT { on }` records or revokes the salesperson's own
+  `WHATSAPP` consent (`sales-2026-12`). Off by default. An admin opening the panel sees no switch (the API answers
+  403). Without it every alert is still recorded in Messages, as "Not opted in to WhatsApp".
+- **A new lead** (`team_new_lead`): when a lead is given to a salesperson, by itself at sign-up or by hand on the
+  lead's page (admin or the consultations desk, only when the salesperson changes), they hear "You have a new lead
+  to call by Mon, 7 Dec, 10:30 am", with "Open the lead" to `/sales/leads/<id>`. The time is 30 minutes of working
+  time from when it was given (`callBy`). Nothing for a lead taken away; there is no way to move many at once. A
+  salesperson set along with something else (a payment link, the sales form, a consultation booked with them) gets
+  no alert.
+- **A lead going late** (`team_lead_late`): queued with the first for that time, in daytime, once per lead given:
+  "A lead of yours was due a call by ... and has not been called yet." Checked again just before it goes: a call
+  note written since it was given, anything paid, the lead given to someone else or taken away, or the salesperson
+  off the team, and it is skipped with the reason.
+- The list's own "Late" still counts from sign-up; for a lead given by hand later the alert counts from when it was
+  given.
+- Admin's Medicine > Messages names them "Sales: new lead" and "Sales: lead not called".

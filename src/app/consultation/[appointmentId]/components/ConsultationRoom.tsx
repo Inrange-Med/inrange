@@ -21,9 +21,7 @@ import {
 } from "@/services/videoConsultationService";
 import type { VideoRoom } from "@/types/appointment";
 import { errorMessage } from "@/lib/http/apiClient";
-import { useApiResource } from "@/hooks/useApiResource";
 import { useSessionUser } from "@/hooks/useSessionUser";
-import { getMyProfile } from "@/services/patientProfileService";
 import { signInHrefFor } from "@/lib/navigation/signInReturn";
 import { homePathFor } from "@/lib/session/authSession";
 import Wordmark from "@/components/ui/Wordmark";
@@ -54,15 +52,11 @@ export default function ConsultationRoom({
   const [joinError, setJoinError] = useState<string | null>(null);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [loadedLink, setLoadedLink] = useState<string | null>(null);
-  // the patient's yes to recording, asked each call. It starts at yes when they agreed to recording at sign-up
-  // (3 Dec 2026 call), else no; their choice here is the one relied on for this call (a pre-ticked sign-up box is
-  // a weak consent under the DPDP Act 2023; counsel to confirm). A profile that does not load leaves it at no.
-  const profile = useApiResource(
-    status === "PATIENT" ? "patient-profile" : null,
-    getMyProfile,
-  );
+  // the patient's yes to recording, asked each call
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const record = chosen ?? profile.data?.recordCalls ?? false;
+  // Recording starts only on a yes given here, for this call: the box starts empty whatever was ticked at
+  // sign-up, because a box that arrives ticked is nobody's yes (security review, 5 Dec 2026; DPDP Act s.6).
+  const record = chosen ?? false;
   const home = homePathFor(isDoctor ? "DOCTOR" : "PATIENT");
   // each dashboard's first section: the doctor's Today, the patient's Home
   const homeLabel = isDoctor ? "Today" : "Home";

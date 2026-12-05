@@ -37,15 +37,21 @@
 //   POST  /admin/coaches                               { fullName, mobile } (admin)
 //   GET   /admin/salespeople                           the sales team, best first, with each one's numbers (admin)
 //   POST  /admin/salespeople                           { fullName, mobile?, ...card } joins at the bottom of the ranking (admin)
-//   PATCH /admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads, ...card } (admin)
-//                                                      card: { photoUrl, title, experience, patientsServed, about, helpsWith },
-//                                                      the "meet your counsellor" card their patients are sent
+//   PATCH /admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads, manager, liveOnly, ...card }
+//                                                      (admin). card: { photoUrl, title, experience, patientsServed, about,
+//                                                      helpsWith }, the "meet your counsellor" card their patients are sent;
+//                                                      manager: a sales lead (every lead); liveOnly: their real data only
+//   GET   /admin/admins                                every admin: name, mobile, real data only (admin)
+//   POST  /admin/admins                                { fullName, mobile, liveOnly? } adds one; they sign in with it (admin)
+//   PATCH /admin/admins/:id                            { liveOnly } (admin)
+//   DELETE /admin/admins/:id                           takes them off: never yourself or the last admin; signed out at once (admin)
+// Real data only (users.live_only, lib/auth.ts): every list and count here leaves out test patients and test staff.
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { TransactionSql } from "postgres";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
-import { type AuthUser, type Desk, DESKS, requireDesk, requireUser, works } from "../lib/auth.ts";
+import { type AuthUser, type Desk, DESKS, liveOnly, livePatient, liveSellers, requireDesk, requireUser, works } from "../lib/auth.ts";
 import { nextWorkingMorning } from "../lib/hours.ts";
 import * as flow from "../lib/medicineFlow.ts";
 import { deliver, queueMessage } from "../lib/notify.ts";
@@ -59,8 +65,9 @@ import { ist, lineOf, lineView } from "../lib/prescriptions.ts";
 import { packsFor } from "../lib/medicineSearch.ts";
 import { onPlan as hasPlan, pendingPlan, startPlan } from "../lib/pharmacy.ts";
 import * as careTeam from "../lib/careTeam.ts";
-import { bookAppointment, followUpFrom } from "../lib/booking.ts";
+import { bookForPatient, checkSide, followUpFrom } from "../lib/booking.ts";
 import * as notices from "../lib/notices.ts";
+import { callBy } from "../lib/leads.ts";
 import { sendNow } from "../lib/notify.ts";
 import { endRoom, hmsLive, recordingLink } from "../integrations/hms.ts";
 import * as payLinks from "../lib/paymentLinks.ts";
@@ -90,7 +97,7 @@ const scope = (me: AuthUser) => (me.role === "COACH" ? sql`and (pp.coach_id = ${
 async function patientFor(me: AuthUser, patientId: number) {
   const [p] = await sql`
     select pu.id, pu.mobile, ${name} as name, pp.coach_id, pp.fitness_coach_id from users pu left join patient_profiles pp on pp.user_id = pu.id
-    where pu.id = ${patientId} and pu.role = 'PATIENT' ${scope(me)}`;
+    where pu.id = ${patientId} and pu.role = 'PATIENT' ${scope(me)} ${liveOnly(me, "pu.mobile")}`;
   if (!p) fail(404, "That patient was not found.");
   return p;
 }
@@ -100,7 +107,8 @@ const COACH_TASKS = ["ADHERENCE", "REFILL_GAP", "QUESTIONS", "NO_REPLY", "PLAN_C
 
 async function taskFor(me: AuthUser, taskId: number) {
   const [t] = await sql`select t.* from ops_tasks t left join patient_profiles pp on pp.user_id = t.patient_id
-                        where t.id = ${taskId} ${scope(me)} ${me.role === "COACH" ? sql`and t.kind in ${sql(COACH_TASKS)}` : sql``}`;
+                        where t.id = ${taskId} ${scope(me)} ${me.role === "COACH" ? sql`and t.kind in ${sql(COACH_TASKS)}` : sql``}
+                          ${livePatient(me, "t.patient_id")}`;
   if (!t) fail(404, "That task was not found.");
   return t;
 }
@@ -117,12 +125,13 @@ opsRoutes.get("/admin/medicine/summary", async (c) => {
       count(*) filter (where t.status = 'OPEN' and t.priority = 'CRITICAL') as critical,
       count(*) filter (where t.status = 'OPEN' and t.assigned_to = ${me.id}) as mine
     from ops_tasks t left join patient_profiles pp on pp.user_id = t.patient_id
-    where true ${scope(me)} ${me.role === "COACH" ? sql`and t.kind in ${sql(COACH_TASKS)}` : sql``}`;
+    where true ${scope(me)} ${me.role === "COACH" ? sql`and t.kind in ${sql(COACH_TASKS)}` : sql``} ${livePatient(me, "t.patient_id")}`;
   const [o] = works(me, "MEDICINE") ? await sql`
     select count(*) filter (where status in ('PLACED', 'PACKED')) as to_dispatch,
       count(*) filter (where status in ('DISPATCHED', 'OUT_FOR_DELIVERY')) as on_the_way
-    from medicine_orders` : [{ to_dispatch: 0, on_the_way: 0 }];
-  const [m] = await sql`select count(*) as failed from patient_messages where status = 'FAILED' and created_at > now() - interval '7 days'`;
+    from medicine_orders o where true ${livePatient(me, "o.patient_id")}` : [{ to_dispatch: 0, on_the_way: 0 }];
+  const [m] = await sql`select count(*) as failed from patient_messages m where m.status = 'FAILED' and m.created_at > now() - interval '7 days'
+                        ${livePatient(me, "m.patient_id")}`;
   const [tick] = await sql`select ${iso("last_run_at")} as at from job_runs where name = 'tick'`;
   return ok(c, {
     tasks: { open: Number(t.open), overdue: Number(t.overdue), critical: Number(t.critical), mine: Number(t.mine) },
@@ -152,7 +161,7 @@ opsRoutes.get("/admin/medicine/tasks", async (c) => {
     left join patient_profiles pp on pp.user_id = t.patient_id
     left join users au on au.id = t.assigned_to
     where t.status = ${status} ${kind ? sql`and t.kind = ${kind}` : sql``} ${mine ? sql`and t.assigned_to = ${me.id}` : sql``} ${scope(me)}
-      ${me.role === "COACH" ? sql`and t.kind in ${sql(COACH_TASKS)}` : sql``}
+      ${me.role === "COACH" ? sql`and t.kind in ${sql(COACH_TASKS)}` : sql``} ${livePatient(me, "t.patient_id")}
     order by ${status === "OPEN" ? sql`t.due_at asc, case t.priority when 'CRITICAL' then 0 when 'HIGH' then 1 else 2 end` : sql`t.done_at desc`}
     limit 200`;
   return ok(c, rows);
@@ -227,8 +236,8 @@ opsRoutes.post("/admin/medicine/tasks/:taskId/send-link", async (c) => {
 // ---------------------------------------------------------------- matching a hand-typed medicine (doctor portal v2)
 
 /** The prescription a MATCH_MEDICINE task is about, and its lines that are still not on the list. */
-async function unmatchedOf(taskId: number) {
-  const [t] = await sql`select * from ops_tasks where id = ${taskId} and kind = 'MATCH_MEDICINE'`;
+async function unmatchedOf(me: AuthUser, taskId: number) {
+  const [t] = await sql`select * from ops_tasks where id = ${taskId} and kind = 'MATCH_MEDICINE' ${livePatient(me, "ops_tasks.patient_id")}`;
   if (!t) fail(404, "That task was not found.");
   const [rx] = await sql`select * from prescriptions where id = ${t.prescription_id}`;
   if (!rx) fail(404, "The prescription for this task was not found.");
@@ -238,8 +247,8 @@ async function unmatchedOf(taskId: number) {
 }
 
 opsRoutes.get("/admin/medicine/tasks/:taskId/unmatched", async (c) => {
-  await pharmacy(c);
-  const { rx, lines } = await unmatchedOf(intParam(c.req.param("taskId"), "task"));
+  const me = await pharmacy(c);
+  const { rx, lines } = await unmatchedOf(me, intParam(c.req.param("taskId"), "task"));
   return ok(c, { prescriptionId: String(rx.id), current: rx.status === "SIGNED", lines });
 });
 
@@ -251,7 +260,7 @@ opsRoutes.get("/admin/medicine/tasks/:taskId/unmatched", async (c) => {
 opsRoutes.post("/admin/medicine/tasks/:taskId/match", async (c) => {
   const me = await pharmacy(c);
   const b = await body<{ line?: unknown; medicineId?: unknown }>(c);
-  const { t, rx, lines } = await unmatchedOf(intParam(c.req.param("taskId"), "task"));
+  const { t, rx, lines } = await unmatchedOf(me, intParam(c.req.param("taskId"), "task"));
   if (t.status !== "OPEN") fail(409, "This task is done already.");
   const index = Number(b.line);
   if (!lines.some((l) => l.index === index)) fail(400, "That line is matched already.");
@@ -335,7 +344,7 @@ opsRoutes.get("/admin/medicine/patients", async (c) => {
     left join lateral (select * from medicine_orders o where o.patient_id = pu.id order by o.id desc limit 1) lo on true
     left join lateral (select count(*) filter (where status <> 'DUE') as resolved, count(*) filter (where status in ('TAKEN', 'TAKEN_LATE')) as taken
                        from dose_events e where e.patient_id = pu.id and e.due_at > now() - interval '28 days') ad on true
-    where pu.role = 'PATIENT' ${scope(me)}
+    where pu.role = 'PATIENT' ${scope(me)} ${liveOnly(me, "pu.mobile")}
       ${q ? sql`and (lower(${name}) like ${`%${q}%`} or pu.mobile like ${`%${q}%`})` : sql``}
     order by coalesce(lo.placed_at, pu.created_at) desc limit 200`;
   return ok(c, rows);
@@ -501,6 +510,21 @@ async function salespersonOf(raw: unknown) {
   return s ?? fail(400, "That salesperson is not on the sales team.");
 }
 
+/** Gives the patient to a salesperson (`raw` null or "": to nobody), logged. Admin's patient sheet and the sales lead's lead page. */
+export async function giveToSalesperson(me: AuthUser, patientId: number, raw: unknown) {
+  const s = await salespersonOf(raw);
+  const messages = await sql.begin(async (tx) => {
+    const [was] = await tx`select salesperson_id from patient_profiles where user_id = ${patientId}`;
+    await tx`insert into patient_profiles (user_id, salesperson, salesperson_id) values (${patientId}, ${s?.full_name ?? null}, ${s?.id ?? null})
+             on conflict (user_id) do update set salesperson = excluded.salesperson, salesperson_id = excluded.salesperson_id`;
+    await tx`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${me.id}, ${s ? `Salesperson set: ${s.full_name}` : "Salesperson removed"})`;
+    // the salesperson it is given to hears it on WhatsApp (lib/notices.ts leadAssigned); one it is taken from hears nothing
+    return s && was?.salesperson_id !== s.id ? await notices.within(tx, (sp) => notices.leadAssigned(sp, patientId, s.id, callBy(new Date()))) : [];
+  });
+  await sendNow(messages);
+  return s;
+}
+
 opsRoutes.patch("/admin/medicine/patients/:patientId/fitness-coach", async (c) => {
   const me = await admin(c);
   const p = await patientFor(me, intParam(c.req.param("patientId"), "patient"));
@@ -541,12 +565,7 @@ opsRoutes.post("/admin/medicine/patients/:patientId/remarks", async (c) => {
 opsRoutes.patch("/admin/medicine/patients/:patientId/salesperson", async (c) => {
   const me = await consults(c);
   const p = await patientFor(me, intParam(c.req.param("patientId"), "patient"));
-  const s = await salespersonOf((await body<{ salespersonId?: unknown }>(c)).salespersonId);
-  await sql.begin(async (tx) => {
-    await tx`insert into patient_profiles (user_id, salesperson, salesperson_id) values (${p.id}, ${s?.full_name ?? null}, ${s?.id ?? null})
-             on conflict (user_id) do update set salesperson = excluded.salesperson, salesperson_id = excluded.salesperson_id`;
-    await tx`insert into audit_log (patient_id, actor_id, action) values (${p.id}, ${me.id}, ${s ? `Salesperson set: ${s.full_name}` : "Salesperson removed"})`;
-  });
+  const s = await giveToSalesperson(me, p.id, (await body<{ salespersonId?: unknown }>(c)).salespersonId);
   return ok(c, { salespersonId: s ? String(s.id) : null, salesperson: s?.full_name ?? null }, s ? "Salesperson assigned" : "Salesperson removed");
 });
 
@@ -666,12 +685,8 @@ opsRoutes.post("/admin/medicine/patients/:patientId/consultations", async (c) =>
   const { appointmentId, messages } = await sql.begin(async (tx) => {
     const [slot] = await tx`select s.doctor_id, d.full_name from doctor_slots s join doctors d on d.id = s.doctor_id and d.active where s.id = ${slotId}`;
     if (!slot) fail(400, "That time was not found.");
-    const booked = await bookAppointment(tx, { patientId: p.id, slotId, reason: typeof b.reason === "string" ? b.reason.slice(0, 300) : null, prepaid: true });
-    // a first consultation the patient paid for is now used; one booked without payment is the team's decision
-    await tx`update eligibility set consultation_used = true where user_id = ${p.id} and consultation_paid and not consultation_used`;
-    // a patient who already has doctors books only with them, so this doctor joins the team
-    const [has] = await tx`select 1 from care_team_doctors where patient_id = ${p.id} limit 1`;
-    if (has) await careTeam.addDoctor(tx, p.id, slot.doctor_id, me.id);
+    const booked = await bookForPatient(tx, { patientId: p.id, slotId, doctorId: slot.doctor_id, by: me.id,
+      reason: typeof b.reason === "string" ? b.reason.slice(0, 300) : null });
     if (seller)
       await tx`insert into patient_profiles (user_id, salesperson, salesperson_id) values (${p.id}, ${seller.full_name}, ${seller.id})
                on conflict (user_id) do update set salesperson = excluded.salesperson, salesperson_id = excluded.salesperson_id`;
@@ -688,11 +703,13 @@ opsRoutes.post("/admin/consultations/:id/move", async (c) => {
   const id = intParam(c.req.param("id"), "consultation");
   const slotId = intParam(String((await body<{ slotId?: unknown }>(c)).slotId ?? ""), "time");
   const messages = await sql.begin(async (tx) => {
-    const [a] = await tx`select * from appointments where id = ${id} for update`;
+    const [a] = await tx`select * from appointments where id = ${id} ${livePatient(me, "appointments.patient_id")} for update`;
     if (!a) fail(404, "That consultation was not found.");
     if (a.status !== "Booked" && a.status !== "InProgress") fail(409, "Only a booked consultation can be moved.");
     const [from] = await tx`select to_char(slot_date, 'YYYY-MM-DD') as "slotDate", to_char(start_time, 'HH24:MI') as "startTime"
                             from doctor_slots where id = ${a.slot_id}`;
+    // another doctor's time only on the patient's side (a real patient, a real doctor)
+    await checkSide(tx, a.patient_id, slotId);
     const slot = await takeSlot(tx, slotId);
     await tx`update doctor_slots set status = 'Available', held_by = null, held_until = null where id = ${a.slot_id}`;
     // another doctor's time moves the consultation to that doctor
@@ -714,7 +731,7 @@ opsRoutes.post("/admin/consultations/:id/cancel", async (c) => {
   const reason = String((await body<{ reason?: unknown }>(c)).reason ?? "").trim().slice(0, 300);
   if (reason.length < 3) fail(400, "Say why the consultation is cancelled.");
   const a = await sql.begin(async (tx) => {
-    const [a] = await tx`select * from appointments where id = ${id} for update`;
+    const [a] = await tx`select * from appointments where id = ${id} ${livePatient(me, "appointments.patient_id")} for update`;
     if (!a) fail(404, "That consultation was not found.");
     if (a.status !== "Booked" && a.status !== "InProgress") fail(409, "Only a booked consultation can be cancelled.");
     await tx`update appointments set status = 'Cancelled' where id = ${id}`;
@@ -735,7 +752,7 @@ opsRoutes.post("/admin/consultations/:id/cancel", async (c) => {
 opsRoutes.get("/admin/consultations/:id/recording", async (c) => {
   const me = await admin(c);
   const [a] = await sql`select patient_id, video_room_id, recording_consent_at, recording_id from appointments
-                        where id = ${intParam(c.req.param("id"), "consultation")}`;
+                        where id = ${intParam(c.req.param("id"), "consultation")} ${livePatient(me, "appointments.patient_id")}`;
   if (!a) fail(404, "That consultation was not found.");
   if (!a.recording_consent_at || !a.recording_id) fail(404, "This consultation was not recorded.");
   if (!hmsLive() || !a.video_room_id) fail(409, "Recordings are not available in test mode.");
@@ -748,7 +765,7 @@ opsRoutes.get("/admin/consultations/:id/recording", async (c) => {
 // ---------------------------------------------------------------- deliveries (the pharmacy)
 
 opsRoutes.get("/admin/medicine/orders", async (c) => {
-  await pharmacy(c);
+  const me = await pharmacy(c);
   const status = c.req.query("status") || null;
   const rows = await sql`
     select o.id::text as id, 'MED-' || lpad(o.id::text, 5, '0') as "orderNumber", o.status, o.flow, ${iso("o.placed_at")} as "placedAt",
@@ -762,6 +779,7 @@ opsRoutes.get("/admin/medicine/orders", async (c) => {
     join users pu on pu.id = o.patient_id left join patient_profiles pp on pp.user_id = o.patient_id
     left join addresses a on a.id = o.address_id
     where ${status ? sql`o.status = ${status}` : sql`(o.status not in ('DELIVERED', 'CANCELLED') or o.delivered_at > now() - interval '3 days')`}
+      ${liveOnly(me, "pu.mobile")}
     order by case o.status when 'PLACED' then 0 when 'PACKED' then 1 when 'DISPATCHED' then 2 when 'OUT_FOR_DELIVERY' then 3 else 4 end, o.placed_at
     limit 200`;
   return ok(c, rows);
@@ -862,6 +880,7 @@ opsRoutes.get("/admin/medicine/messages", async (c) => {
       m.patient_id::text as "patientId", ${name} as "patientName"
     from patient_messages m join users pu on pu.id = m.patient_id left join patient_profiles pp on pp.user_id = m.patient_id
     where true ${patientId ? sql`and m.patient_id = ${patientId}` : sql``} ${status ? sql`and m.status = ${status}` : sql``} ${scope(me)}
+      ${liveOnly(me, "pu.mobile")}
     order by m.id desc limit 200`;
   return ok(c, rows.map((m) => ({ ...m, values: m.vars?.values ?? null, text: m.vars?.text ?? null, choices: m.vars?.rows ?? null, vars: undefined })));
 });
@@ -870,7 +889,7 @@ opsRoutes.post("/admin/medicine/messages/:messageId/reply", async (c) => {
   const me = await admin(c);
   if (whatsappLive()) fail(409, "WhatsApp is live: replies come from the patient's phone only.");
   const id = intParam(c.req.param("messageId"), "message");
-  const [m] = await sql`select m.*, u.role from patient_messages m join users u on u.id = m.patient_id where m.id = ${id}`;
+  const [m] = await sql`select m.*, u.role from patient_messages m join users u on u.id = m.patient_id where m.id = ${id} ${liveOnly(me, "u.mobile")}`;
   if (!m) fail(404, "That message was not found.");
   const b = await body<{ code?: string; text?: string }>(c);
   const outcome = await handleReply({
@@ -885,35 +904,38 @@ opsRoutes.post("/admin/medicine/messages/:messageId/reply", async (c) => {
 // ---------------------------------------------------------------- the measures (PRD 14)
 
 opsRoutes.get("/admin/medicine/numbers", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const days = Math.min(365, Math.max(7, Number(c.req.query("days")) || 30));
   const since = sql`now() - make_interval(days => ${days}::int)`;
+  // real data only: each measure over real patients
+  const live = (idCol: string) => livePatient(me, idCol);
   const [[rx], [msg], [checkIn], [del], [fb], [disp], [adh], [tasks]] = await Promise.all([
     // prescription to paid within 7 days, over prescriptions old enough to have had their 7 days
     sql`select count(*) as total, count(*) filter (where k.paid_at <= p.signed_at + interval '7 days') as paid
         from prescriptions p join medicine_carts k on k.prescription_id = p.id and k.kind = 'FIRST'
-        where p.signed_at > ${since} and p.signed_at < now() - interval '7 days'`,
+        where p.signed_at > ${since} and p.signed_at < now() - interval '7 days' ${live("p.patient_id")}`,
     sql`select count(*) filter (where m.status in ('SENT', 'DELIVERED', 'READ')) as sent,
           count(*) filter (where m.status in ('SENT', 'DELIVERED', 'READ') and m.sent_at <= p.signed_at + interval '5 minutes') as fast,
           count(*) filter (where m.status = 'SKIPPED') as skipped
         from patient_messages m join prescriptions p on p.id = m.prescription_id
-        where m.kind = 'RX_READY' and m.created_at > ${since}`,
+        where m.kind = 'RX_READY' and m.created_at > ${since} ${live("m.patient_id")}`,
     sql`select count(*) as sent, count(*) filter (where exists (select 1 from patient_message_replies r where r.message_id = m.id)) as answered
-        from patient_messages m where m.kind = 'CHECK_IN' and m.dedupe_key like 'fu:%:c1' and m.status in ('SENT', 'DELIVERED', 'READ') and m.created_at > ${since}`,
+        from patient_messages m where m.kind = 'CHECK_IN' and m.dedupe_key like 'fu:%:c1' and m.status in ('SENT', 'DELIVERED', 'READ') and m.created_at > ${since}
+          ${live("m.patient_id")}`,
     sql`select count(*) filter (where status = 'DELIVERED') as delivered,
           count(*) filter (where status = 'DELIVERED' and delivered_at <= expected_at + interval '6 hours') as on_time
-        from medicine_orders where placed_at > ${since}`,
+        from medicine_orders o where placed_at > ${since} ${live("o.patient_id")}`,
     sql`select count(*) filter (where feedback = 'GOOD') as good, count(*) filter (where feedback = 'ISSUE') as issue
-        from medicine_orders where placed_at > ${since}`,
+        from medicine_orders o where placed_at > ${since} ${live("o.patient_id")}`,
     sql`select count(*) filter (where dispatched_at is not null) as dispatched,
           count(*) filter (where dispatched_at <= placed_at + make_interval(hours => case when flow = 'PLAN' then ${flow.DISPATCH_HOURS.PLAN}::int else ${flow.DISPATCH_HOURS.NANO}::int end)) as in_time
-        from medicine_orders where placed_at > ${since}`,
+        from medicine_orders o where placed_at > ${since} ${live("o.patient_id")}`,
     sql`select count(*) filter (where status <> 'DUE') as resolved, count(*) filter (where status in ('TAKEN', 'TAKEN_LATE')) as taken
-        from dose_events where due_at > ${since} and due_at < now()`,
+        from dose_events e where due_at > ${since} and due_at < now() ${live("e.patient_id")}`,
     sql`select count(*) filter (where kind = 'DELIVERY_ISSUE') as issues,
           count(*) filter (where status = 'OPEN' and due_at < now()) as overdue,
           percentile_cont(0.5) within group (order by extract(epoch from done_at - created_at)) filter (where status = 'DONE') as median_close
-        from ops_tasks where created_at > ${since}`,
+        from ops_tasks t where created_at > ${since} ${live("t.patient_id")}`,
   ]);
   const pct = (a: unknown, b: unknown) => (Number(b) > 0 ? Math.round((Number(a) / Number(b)) * 1000) / 10 : null);
   return ok(c, {
@@ -940,6 +962,9 @@ opsRoutes.get("/admin/medicine/numbers", async (c) => {
 /** Every template in lib/messages.ts that Meta lacks is submitted (category UTILITY, English); the rest are listed with their status. */
 opsRoutes.post("/admin/whatsapp/templates/sync", async (c) => {
   await admin(c);
+  // test mode (no WhatsApp keys yet): said in words, for the button on admin's Messages tab
+  if (!whatsappLive() || !env.whatsappBusinessAccountId)
+    fail(409, "WhatsApp is not connected yet, so the templates cannot be sent. They can be sent once the WhatsApp keys are set.");
   try {
     const templates = await syncTemplates(Object.values(TEMPLATES) as Template[], env.appUrl);
     return ok(c, templates, `${templates.filter((t) => t.status === "APPROVED").length} of ${templates.length} approved`);
@@ -951,15 +976,15 @@ opsRoutes.post("/admin/whatsapp/templates/sync", async (c) => {
 // ---------------------------------------------------------------- coaches
 
 const COACH_KINDS = ["HEALTH", "FITNESS", "BOTH"];
-const coaches = () => sql`
+const coaches = (me: AuthUser) => sql`
   select u.id::text as id, u.full_name as "fullName", u.mobile, coalesce(u.coach_kind, 'HEALTH') as kind,
-    (select count(*) from patient_profiles p where p.coach_id = u.id)::int as patients,
-    (select count(*) from patient_profiles p where p.fitness_coach_id = u.id)::int as "fitnessPatients"
-  from users u where u.role = 'COACH' order by u.full_name`;
+    (select count(*) from patient_profiles p where p.coach_id = u.id ${livePatient(me, "p.user_id")})::int as patients,
+    (select count(*) from patient_profiles p where p.fitness_coach_id = u.id ${livePatient(me, "p.user_id")})::int as "fitnessPatients"
+  from users u where u.role = 'COACH' ${liveOnly(me, "u.mobile")} order by u.full_name`;
 
 opsRoutes.get("/admin/coaches", async (c) => {
-  await admin(c);
-  return ok(c, await coaches());
+  const me = await admin(c);
+  return ok(c, await coaches(me));
 });
 
 opsRoutes.post("/admin/coaches", async (c) => {
@@ -982,28 +1007,29 @@ opsRoutes.post("/admin/coaches", async (c) => {
 
 /** Health coach, fitness coach or both: decides which patients a new plan gives them (lib/coaches.ts). */
 opsRoutes.patch("/admin/coaches/:id", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const kind = String((await body<{ kind?: unknown }>(c)).kind);
   if (!COACH_KINDS.includes(kind)) fail(400, "Choose health coach, fitness coach or both.");
   const [u] = await sql`update users set coach_kind = ${kind} where id = ${intParam(c.req.param("id"), "coach")} and role = 'COACH' returning id`;
   if (!u) fail(404, "That coach was not found.");
-  return ok(c, await coaches(), "Saved");
+  return ok(c, await coaches(me), "Saved");
 });
 
 // ---------------------------------------------------------------- the operations team (24 Nov 2026)
 // Someone on the operations team signs in with their mobile (role OPS) and does the work of their desks: blood
 // tests, consultations, the pharmacy. No desks: no access, and they are signed out.
 
-const team = () => sql`select id::text as id, full_name as "fullName", mobile, desks from users where role = 'OPS' order by (cardinality(desks) = 0), full_name`;
+const team = (me: AuthUser) => sql`select u.id::text as id, u.full_name as "fullName", u.mobile, u.desks from users u
+  where u.role = 'OPS' ${liveOnly(me, "u.mobile")} order by (cardinality(u.desks) = 0), u.full_name`;
 const desksOf = (raw: unknown): Desk[] => DESKS.filter((d) => Array.isArray(raw) && raw.includes(d));
 
 opsRoutes.get("/admin/team", async (c) => {
-  await admin(c);
-  return ok(c, await team());
+  const me = await admin(c);
+  return ok(c, await team(me));
 });
 
 opsRoutes.post("/admin/team", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const b = await body<{ fullName?: unknown; mobile?: unknown; desks?: unknown }>(c);
   const fullName = String(b.fullName ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   const mobile = String(b.mobile ?? "").replace(/\D/g, "").slice(-10);
@@ -1016,18 +1042,102 @@ opsRoutes.post("/admin/team", async (c) => {
     insert into users (mobile, role, full_name, onboarding_completed, desks) values (${mobile}, 'OPS', ${fullName}, true, ${desks})
     on conflict (mobile) do update set full_name = excluded.full_name, desks = excluded.desks where users.role = 'OPS' returning id`;
   if (!u) fail(409, "That number already belongs to someone else.");
-  return ok(c, await team(), `${fullName} added. They sign in with this number.`);
+  return ok(c, await team(me), `${fullName} added. They sign in with this number.`);
 });
 
 opsRoutes.patch("/admin/team/:id", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const id = intParam(c.req.param("id"), "team member");
   const desks = desksOf((await body<{ desks?: unknown }>(c)).desks);
   const [u] = await sql`update users set desks = ${desks} where id = ${id} and role = 'OPS' returning id`;
   if (!u) fail(404, "That team member was not found.");
   // their next request reads the new desks; with none left they are signed out at once
   if (!desks.length) await sql`update auth_sessions set revoked_at = now() where user_id = ${id} and revoked_at is null`;
-  return ok(c, await team(), desks.length ? "Saved" : "Taken off the team");
+  return ok(c, await team(me), desks.length ? "Saved" : "Taken off the team");
+});
+
+// ---------------------------------------------------------------- the admins (5 Dec 2026)
+// Added from the Team page, as everyone else is: a name and a mobile number, which is their sign-in. "Real data only"
+// (users.live_only) is set per admin. Taken off: the number keeps a sign-in that reaches nothing (role OPS with no
+// desks, the same as someone taken off the operations team), every session ends at once, and it can be made an admin
+// again. Every change is written to audit_log (no patient on it).
+
+const admins = (me: AuthUser) => sql`select u.id::text as id, u.full_name as "fullName", u.mobile, u.live_only as "liveOnly",
+    u.id = ${me.id} as you
+  from users u where u.role = 'ADMIN' ${liveOnly(me, "u.mobile")} order by u.full_name nulls last, u.id`;
+/** A change to the staff, in audit_log with no patient on it. */
+const staffLog = (q: TransactionSql | typeof sql, me: AuthUser, action: string) =>
+  q`insert into audit_log (actor_id, action) values (${me.id}, ${action.slice(0, 300)})`;
+
+opsRoutes.get("/admin/admins", async (c) => {
+  const me = await admin(c);
+  return ok(c, await admins(me));
+});
+
+opsRoutes.post("/admin/admins", async (c) => {
+  const me = await admin(c);
+  const b = await body<{ fullName?: unknown; mobile?: unknown; liveOnly?: unknown }>(c);
+  const fullName = String(b.fullName ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const mobile = String(b.mobile ?? "").replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  const live = b.liveOnly === true;
+  if (fullName.length < 2) fail(400, "Add their full name.");
+  if (!/^[6-9]\d{9}$/.test(mobile)) fail(400, "Enter a 10-digit mobile number.");
+  await sql.begin(async (tx) => {
+    // one number is one kind of person. A patient who only signed in (nothing booked, paid, answered or assigned) and
+    // a sign-in that reaches nothing (an admin or a desk person taken off) can be made an admin; nobody else.
+    const [u] = await tx`
+      select u.id, u.role, cardinality(u.desks) = 0 as no_desks,
+        (u.onboarding_completed or exists (select 1 from patient_profiles x where x.user_id = u.id)
+          or exists (select 1 from lead_captures x where x.user_id = u.id) or exists (select 1 from eligibility x where x.user_id = u.id)
+          or exists (select 1 from appointments x where x.patient_id = u.id) or exists (select 1 from payment_orders x where x.user_id = u.id)
+          or exists (select 1 from reports x where x.user_id = u.id)) as history
+      from users u where u.mobile = ${mobile} for update`;
+    if (u?.role === "ADMIN") fail(409, "That number is already an admin.");
+    if (u?.role === "PATIENT" && u.history) fail(409, "That number belongs to a patient. Use another number for the admin.");
+    if (u?.role === "DOCTOR") fail(409, "That number belongs to a doctor.");
+    if (u?.role === "COACH") fail(409, "That number belongs to a coach.");
+    if (u?.role === "SALES") fail(409, "That number belongs to a salesperson.");
+    if (u?.role === "OPS" && !u.no_desks) fail(409, "That number belongs to someone on the operations team.");
+    if (u) {
+      await tx`update users set role = 'ADMIN', full_name = ${fullName}, onboarding_completed = true, desks = '{}', live_only = ${live} where id = ${u.id}`;
+      // a sign-in that reached nothing before starts afresh as an admin
+      await tx`update auth_sessions set revoked_at = now() where user_id = ${u.id} and revoked_at is null`;
+    } else
+      await tx`insert into users (mobile, role, full_name, onboarding_completed, live_only) values (${mobile}, 'ADMIN', ${fullName}, true, ${live})`;
+    await staffLog(tx, me, `Added ${fullName} (${mobile}) as an admin${live ? ", real data only" : ""}`);
+  });
+  return ok(c, await admins(me), `${fullName} added. They sign in with this number.`);
+});
+
+opsRoutes.patch("/admin/admins/:id", async (c) => {
+  const me = await admin(c);
+  const id = intParam(c.req.param("id"), "admin");
+  const { liveOnly: live } = await body<{ liveOnly?: unknown }>(c);
+  if (typeof live !== "boolean") return fail(400, "Say whether they see real data only.");
+  // their next request reads it: no need to sign in again
+  const [u] = await sql`update users set live_only = ${live} where id = ${id} and role = 'ADMIN' returning full_name, mobile`;
+  if (!u) fail(404, "That admin was not found.");
+  await staffLog(sql, me, `${u.full_name ?? u.mobile} (admin): ${live ? "real data only" : "sees everything"}`);
+  const who = u.full_name ?? "This admin";
+  return ok(c, await admins(me), live ? `${who} now sees real data only` : `${who} now sees everything`);
+});
+
+opsRoutes.delete("/admin/admins/:id", async (c) => {
+  const me = await admin(c);
+  const id = intParam(c.req.param("id"), "admin");
+  if (id === me.id) fail(409, "You cannot remove yourself. Another admin can.");
+  const name = await sql.begin(async (tx) => {
+    // every admin row locked: two admins removing each other at once can never leave nobody
+    const all = await tx`select id, full_name, mobile from users where role = 'ADMIN' order by id for update`;
+    const u = all.find((a) => a.id === id);
+    if (!u) fail(404, "That admin was not found.");
+    if (all.length <= 1) fail(409, "This is the last admin, so they stay.");
+    await tx`update users set role = 'OPS', desks = '{}', live_only = false where id = ${id}`;
+    await tx`update auth_sessions set revoked_at = now() where user_id = ${id} and revoked_at is null`;
+    await staffLog(tx, me, `Removed ${u!.full_name ?? u!.mobile} (${u!.mobile}) as an admin`);
+    return (u!.full_name as string | null) ?? "This person";
+  });
+  return ok(c, await admins(me), `${name} is no longer an admin. They were signed out.`);
 });
 
 // ---------------------------------------------------------------- the sales team (23 Nov 2026)
@@ -1036,22 +1146,26 @@ opsRoutes.patch("/admin/team/:id", async (c) => {
  * The list, best first. `rank` is the place among the active people (1 is the best); someone no longer on the team
  * keeps their numbers and sits at the end without a rank. Sold: a plan they sold that the patient has paid for.
  */
-const salespeople = () => sql`
+const salespeople = (me: AuthUser) => sql`
   select s.id::text as id, s.full_name as "fullName", s.mobile, s.active, (s.user_id is not null and s.active) as "canSignIn",
     (s.new_leads and s.active) as "newLeads",
     case when s.active then (row_number() over (partition by s.active order by s.rank, s.id))::int end as rank,
-    (select count(*) from patient_profiles p where p.salesperson_id = s.id)::int as patients,
-    (select count(*) from plan_recommendations r where r.salesperson_id = s.id and exists (
+    (select count(*) from patient_profiles p where p.salesperson_id = s.id ${livePatient(me, "p.user_id")})::int as patients,
+    (select count(*) from plan_recommendations r where r.salesperson_id = s.id ${livePatient(me, "r.patient_id")} and exists (
       select 1 from subscriptions b where b.user_id = r.patient_id and b.plan_id = r.plan_id and b.created_at >= r.created_at))::int as "plansSold",
-    (select count(*) from plan_recommendations r where r.salesperson_id = s.id and not exists (
+    (select count(*) from plan_recommendations r where r.salesperson_id = s.id ${livePatient(me, "r.patient_id")} and not exists (
       select 1 from subscriptions b where b.user_id = r.patient_id and b.created_at >= r.created_at))::int as "plansWaiting",
+    -- a sales lead (every lead), and real data only on their sign-in (5 Dec 2026)
+    s.manager, coalesce(su.live_only, false) as "liveOnly",
     -- the "meet your counsellor" card their patients are sent (3 Dec 2026 call)
     s.photo_url as "photoUrl", s.title, s.experience, s.patients_served as "patientsServed", s.about, s.helps_with as "helpsWith"
-  from salespeople s order by s.active desc, s.rank, s.id`;
+  from salespeople s left join users su on su.id = s.user_id
+  where true ${liveSellers(me, "s")}
+  order by s.active desc, s.rank, s.id`;
 
 opsRoutes.get("/admin/salespeople", async (c) => {
-  await consults(c); // a booking names the salesperson on the call
-  return ok(c, await salespeople());
+  const me = await consults(c); // a booking names the salesperson on the call
+  return ok(c, await salespeople(me));
 });
 
 type CardInput = { photoUrl?: unknown; title?: unknown; experience?: unknown; patientsServed?: unknown; about?: unknown; helpsWith?: unknown };
@@ -1112,7 +1226,7 @@ async function salesLogin(tx: TransactionSql, s: { id: number; user_id: number |
 }
 
 opsRoutes.post("/admin/salespeople", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const b = await body<{ fullName?: unknown; mobile?: unknown } & CardInput>(c);
   const fullName = salesName(b.fullName);
   if (fullName.length < 2) fail(400, "Add the salesperson's full name.");
@@ -1126,13 +1240,14 @@ opsRoutes.post("/admin/salespeople", async (c) => {
     if (Object.keys(card).length) await tx`update salespeople set ${tx(card)} where id = ${s.id}`;
     await salesLogin(tx, s as never, fullName, mobile);
   });
-  return ok(c, await salespeople(), mobile ? `${fullName} added. They sign in with this number.` : `${fullName} added. Add a mobile number so they can sign in.`);
+  return ok(c, await salespeople(me), mobile ? `${fullName} added. They sign in with this number.` : `${fullName} added. Add a mobile number so they can sign in.`);
 });
 
 opsRoutes.patch("/admin/salespeople/:id", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const id = intParam(c.req.param("id"), "salesperson");
-  const b = await body<{ fullName?: unknown; mobile?: unknown; active?: unknown; rank?: unknown; newLeads?: unknown } & CardInput>(c);
+  const b = await body<{ fullName?: unknown; mobile?: unknown; active?: unknown; rank?: unknown; newLeads?: unknown;
+    manager?: unknown; liveOnly?: unknown } & CardInput>(c);
   const card = cardFields(b);
   await sql.begin(async (tx) => {
     const [s] = await tx`select * from salespeople where id = ${id} for update`;
@@ -1166,10 +1281,26 @@ opsRoutes.patch("/admin/salespeople/:id", async (c) => {
       const order = (await tx`select id from salespeople where active order by rank, id for update`).map((r) => r.id as number);
       const from = order.indexOf(id);
       if (from < 0) fail(409, "Only someone on the team has a rank.");
-      const to = Math.min(order.length, Math.max(1, Math.round(Number(b.rank)) || 0)) - 1;
+      // the rank asked for is a place in the list the admin sees (with real data only, among real people): they take
+      // the place of whoever is there now
+      const seen = me.liveOnly ? (await tx`select s.id from salespeople s where s.active ${liveSellers(me, "s")} order by s.rank, s.id`).map((r) => r.id as number) : order;
+      const want = seen[Math.min(seen.length, Math.max(1, Math.round(Number(b.rank)) || 0)) - 1];
+      const to = want === undefined ? from : order.indexOf(want);
       order.splice(to, 0, ...order.splice(from, 1));
       for (const [i, sid] of order.entries()) await tx`update salespeople set rank = ${i + 1} where id = ${sid}`;
     }
+    // a sales lead reaches every lead in the sales panel (routes/sales.ts seller)
+    if (typeof b.manager === "boolean" && b.manager !== s.manager) {
+      await tx`update salespeople set manager = ${b.manager} where id = ${id}`;
+      await staffLog(tx, me, `${s.full_name} (sales): ${b.manager ? "sees every lead" : "sees their own leads only"}`);
+    }
+    // real data only belongs to their sign-in (after any change of number above)
+    if (typeof b.liveOnly === "boolean") {
+      const [now] = await tx`select user_id from salespeople where id = ${id}`;
+      if (!now?.user_id) fail(409, "Add their mobile number first. Real data only is set on their sign-in.");
+      await tx`update users set live_only = ${b.liveOnly} where id = ${now.user_id} and role = 'SALES'`;
+      await staffLog(tx, me, `${s.full_name} (sales): ${b.liveOnly ? "real data only" : "sees test data too"}`);
+    }
   });
-  return ok(c, await salespeople(), "Saved");
+  return ok(c, await salespeople(me), "Saved");
 });

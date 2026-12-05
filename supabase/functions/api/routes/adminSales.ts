@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok } from "../lib/http.ts";
-import { requireDesk, requireUser } from "../lib/auth.ts";
+import { hidden, liveOnly, requireDesk, requireUser } from "../lib/auth.ts";
 import { isTestMobile } from "../lib/env.ts";
 import * as links from "../lib/paymentLinks.ts";
 import { callLink } from "../lib/callLinks.ts";
@@ -51,7 +51,9 @@ adminSalesRoutes.post("/admin/medicine/patients/:patientId/payment-links", async
 });
 
 adminSalesRoutes.post("/admin/payment-links/:id/check", async (c) => {
-  await admin(c);
+  const me = await admin(c);
+  const [l] = await sql`select patient_id from payment_links where id = ${c.req.param("id").slice(0, 40)}`;
+  if (!l || await hidden(me, l.patient_id)) fail(404, "That payment link was not found.");
   const status = await links.check(c.req.param("id").slice(0, 40)).catch(() => fail(502, "Razorpay could not be reached. Try again in a moment."));
   if (!status) fail(404, "That payment link was not found.");
   return ok(c, { status }, status === "PAID" ? "Paid. The plan has started." : status === "CREATED" ? "Not paid yet." : "This link has ended.");
@@ -60,7 +62,7 @@ adminSalesRoutes.post("/admin/payment-links/:id/check", async (c) => {
 adminSalesRoutes.post("/admin/payment-links/:id/cancel", async (c) => {
   const me = await admin(c);
   const [l] = await sql`select id, status, patient_id, purpose from payment_links where id = ${c.req.param("id").slice(0, 40)}`;
-  if (!l) fail(404, "That payment link was not found.");
+  if (!l || await hidden(me, l.patient_id)) fail(404, "That payment link was not found.");
   if (l.status !== "CREATED") fail(409, "Only a link still waiting can be withdrawn.");
   await links.cancelOpen(sql, l.patient_id, l.purpose);
   await sql`insert into audit_log (patient_id, actor_id, action) values (${l.patient_id}, ${me.id}, 'Withdrew a payment link')`;
@@ -69,9 +71,10 @@ adminSalesRoutes.post("/admin/payment-links/:id/cancel", async (c) => {
 
 /** Dry runs: plays the payment of a test patient's link (TEST_MOBILES), exactly as Razorpay's would act. Never for a real patient. */
 adminSalesRoutes.post("/admin/payment-links/:id/simulate-paid", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const [l] = await sql`select l.id, l.status, u.mobile from payment_links l join users u on u.id = l.patient_id where l.id = ${c.req.param("id").slice(0, 40)}`;
-  if (!l || !isTestMobile(l.mobile)) fail(404, "This feature is not available.");
+  // test patients only, so never for someone with real data only
+  if (!l || !isTestMobile(l.mobile) || me.liveOnly) fail(404, "This feature is not available.");
   if (l.status !== "CREATED") fail(409, "Only a link still waiting can be paid.");
   // the real link, if there is one, is closed first so nobody can pay it as well
   await cancelPaymentLink(l.id);
@@ -80,16 +83,16 @@ adminSalesRoutes.post("/admin/payment-links/:id/simulate-paid", async (c) => {
 });
 
 adminSalesRoutes.get("/admin/payments", async (c) => {
-  await admin(c);
+  const me = await admin(c);
   const [all, received] = await Promise.all([
-    links.allLinks(),
-    // who paid: the patient whose number the payment came from, when there is one
+    links.allLinks(liveOnly(me, "u.mobile")),
+    // who paid: the patient whose number the payment came from, when there is one (real data only: not a test number)
     sql`select r.id, r.amount_paise / 100 as "amountRupees", r.mobile, r.method, r.description,
           to_char(r.captured_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as "capturedAt",
           pu.id::text as "patientId", ${name} as "patientName"
         from received_payments r left join users pu on pu.mobile = r.mobile and pu.role = 'PATIENT'
         left join patient_profiles pp on pp.user_id = pu.id
-        where r.used_at is null and r.set_aside_at is null order by r.captured_at desc limit 100`,
+        where r.used_at is null and r.set_aside_at is null ${liveOnly(me, "r.mobile")} order by r.captured_at desc limit 100`,
   ]);
   return ok(c, { links: all, received: received.map((r) => ({ ...r, patientName: r.patientId ? r.patientName : null })) });
 });
@@ -134,13 +137,14 @@ adminSalesRoutes.patch("/admin/plans/:id", async (c) => {
 // ---------------------------------------------------------------- calls
 
 adminSalesRoutes.get("/admin/calls", async (c) => {
-  await requireDesk(c, "CONSULTATIONS");
+  const me = await requireDesk(c, "CONSULTATIONS");
   const [upcoming, due] = await Promise.all([
     sql`select a.id::text as id, ${starts} as "startsAt", a.status, case when a.visit_type = 'FOLLOW_UP' then 'FOLLOW_UP' else 'FIRST' end as "visitType",
           pu.id::text as "patientId", ${name} as "patientName", pu.mobile as "patientMobile", d.full_name as "doctorName", pp.salesperson
         from appointments a join doctor_slots s on s.id = a.slot_id join doctors d on d.id = a.doctor_id
         join users pu on pu.id = a.patient_id left join patient_profiles pp on pp.user_id = pu.id
         where a.status in ('Booked', 'InProgress') and (s.slot_date + s.start_time) > (now() at time zone 'Asia/Kolkata') - interval '2 hours'
+          ${liveOnly(me, "pu.mobile")}
         order by s.slot_date, s.start_time limit 200`,
     // the follow-up sheet: the last consultation was 25 days ago or more, and nothing is booked. The team calls
     // them and books the next one, with their own doctor (25 days: lib/booking.ts, the day it may be booked for).
@@ -155,7 +159,7 @@ adminSalesRoutes.get("/admin/calls", async (c) => {
           where a.patient_id = pu.id and a.status = 'Completed') lc on lc.at is not null
         left join lateral (select p.name, p.doctor_consults, sb.starts_at from subscriptions sb join plans p on p.id = sb.plan_id
           where sb.user_id = pu.id and sb.status = 'Active' and sb.ends_at > now() order by sb.ends_at desc limit 1) pl on true
-        where pu.role = 'PATIENT' and lc.at < (now() at time zone 'Asia/Kolkata') - make_interval(days => ${FOLLOW_UP_DAYS})
+        where pu.role = 'PATIENT' and lc.at < (now() at time zone 'Asia/Kolkata') - make_interval(days => ${FOLLOW_UP_DAYS}) ${liveOnly(me, "pu.mobile")}
           and not exists (select 1 from appointments a join doctor_slots s on s.id = a.slot_id where a.patient_id = pu.id
             and a.status in ('Booked', 'InProgress') and (s.slot_date + s.start_time) > (now() at time zone 'Asia/Kolkata'))
         -- those on a plan first, longest overdue first
@@ -170,7 +174,7 @@ adminSalesRoutes.get("/admin/consultations/:id/links", async (c) => {
     select a.id, a.video_room_id, a.status, a.patient_id, a.doctor_id, d.full_name as doctor, ${name} as patient, sp.full_name as seller, sp.user_id as seller_user
     from appointments a join doctors d on d.id = a.doctor_id join users pu on pu.id = a.patient_id
     left join patient_profiles pp on pp.user_id = pu.id left join salespeople sp on sp.id = pp.salesperson_id and sp.active
-    where a.id = ${intParam(c.req.param("id"), "consultation")}`;
+    where a.id = ${intParam(c.req.param("id"), "consultation")} ${liveOnly(me, "pu.mobile")}`;
   if (!a) fail(404, "That consultation was not found.");
   if (a.status !== "Booked" && a.status !== "InProgress") fail(409, "This consultation is not open any more, so it has no links.");
   const room = a as never;

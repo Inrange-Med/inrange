@@ -59,6 +59,8 @@ export const env = {
   anthropicApiKey: get("ANTHROPIC_API_KEY"),
   /** the Meta app's id: the sync uploads the sample image or PDF of a template through it (Resumable Upload API) */
   whatsappAppId: get("WHATSAPP_APP_ID"),
+  /** "1" once counsel has cleared the brochure to leads who have not paid (a Marketing message); unset, it is never sent */
+  whatsappMarketing: get("WHATSAPP_MARKETING") === "1",
   /** POST /api/jobs/tick needs it in x-jobs-secret (Supabase cron sends it); unset, the tick refuses */
   jobsSecret: get("JOBS_SECRET"),
 };

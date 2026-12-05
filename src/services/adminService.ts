@@ -1,6 +1,8 @@
 /**
  * The inrange team's admin area (role ADMIN only). Doc: supabase/functions/api/routes/admin.ts
  *   GET   /api/admin/reviews               waiting reviews (oldest first), the last 20 decided, and patients waiting on a home test
+ *   GET   /api/admin/reviews/waiting       { waiting }: how many wait, for the count beside Reviews in the menu
+ *   GET   /api/admin/patients/:id/review   one patient's review (as on Reviews, or null) and every report on their record
  *   POST  /api/admin/reviews/:patientId    { decision, note? }: note required for NOT_APPROVED, shown to the patient
  *   POST  /api/admin/lab-bookings/:id/simulate  dry runs only { event: SAMPLE_COLLECTED | REPORT_READY }
  *   GET   /api/admin/doctors               every doctor, active first
@@ -22,6 +24,7 @@ import type {
   AdminDoctor,
   DoctorChanges,
   NewDoctor,
+  PatientReview,
   ReviewDecision,
   ReviewQueue,
 } from "@/types/admin";
@@ -33,6 +36,25 @@ export async function listReviews(): Promise<ReviewQueue> {
     decided: body.data?.decided ?? [],
     awaitingLab: body.data?.awaitingLab ?? [],
     labSimulation: Boolean(body.data?.labSimulation),
+  };
+}
+
+export async function countWaitingReviews(): Promise<number> {
+  const body = await apiRequest<ApiEnvelope<{ waiting: number }>>(
+    "/api/admin/reviews/waiting",
+  );
+  return body.data?.waiting ?? 0;
+}
+
+export async function getPatientReview(
+  patientId: string,
+): Promise<PatientReview> {
+  const body = await apiRequest<ApiEnvelope<PatientReview>>(
+    `/api/admin/patients/${patientId}/review`,
+  );
+  return {
+    review: body.data?.review ?? null,
+    reports: body.data?.reports ?? [],
   };
 }
 

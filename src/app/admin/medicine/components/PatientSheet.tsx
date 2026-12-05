@@ -3,7 +3,8 @@
 /*
   One patient, for the care team, in the order the work happens. Top: mobile, WhatsApp, the salesperson (from
   the ranked sales team), their doctors (the first consultation's doctor by default; admin adds and removes
-  the rest), the health coach and the fitness coach. Then the blood test, the consultations (the team books,
+  the rest), the health coach and the fitness coach. Then the blood test, the blood reports with the review to
+  approve right there (admins, BloodReports, 4 Dec 2026), the consultations (the team books,
   moves and cancels them; an admin watches a recording the patient agreed to), the plan with its sale and
   payment links (PlanSale, PaymentLinks; admins), the current prescription and any order waiting, coaching,
   the coach's remarks for the doctor, every prescription with who sent it, the doses, and "History": one
@@ -54,7 +55,8 @@ import CoachRemarks from "@/features/coaching/CoachRemarks";
 import CoachingSections from "@/features/coaching/CoachingSections";
 import PatientConsultations from "./PatientConsultations";
 import PatientPrescriptions from "./PatientPrescriptions";
-import PatientLabSection from "./PatientLab";
+import PatientLabSection from "@/features/lab-booking/PatientLab";
+import BloodReports from "@/features/report-review/BloodReports";
 import PlanSale from "./PlanSale";
 import PaymentLinks from "@/features/payment-links/PaymentLinks";
 import formStyles from "@/components/ui/styles/FormControls.module.css";
@@ -532,6 +534,18 @@ export default function PatientSheet({
               patientId={data.patient.id}
               onChanged={onChanged}
             />
+          )}
+          {isAdmin && (
+            <section className={s.section} aria-label="Blood report">
+              <h3 className={s.sectionHead}>Blood report</h3>
+              <BloodReports
+                key={`reports-${data.patient.id}`}
+                patientId={data.patient.id}
+                admin
+                none="No report yet."
+                onDecided={refresh}
+              />
+            </section>
           )}
           <PatientConsultations
             data={data}

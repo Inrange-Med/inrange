@@ -1,6 +1,9 @@
 // The team's side of the blood test (23 Nov 2026 call). About a third of patients do not book by themselves, or
 // need a day the app does not offer (patients book tomorrow or the day after only), or need a booking moved or
-// cancelled: someone on the team calls them and does it here. Mounted at /api. Every route: role ADMIN only.
+// cancelled: someone on the team calls them and does it here. Mounted at /api. Every route: an admin or the blood
+// test desk. Since 4 Dec 2026 the patient's own salesperson also books and moves their lead's test on the call
+// (`booker`): the lab, an address, the times, a booking on a payment already made, a move. Payments, payment links,
+// refunds and cancelling stay with the team.
 //   GET   /admin/pipeline                             who to call next, by where they are stuck
 //   GET   /admin/patients/:patientId/lab              what a booking needs: the person, their addresses, the price, their bookings
 //   POST  /admin/patients/:patientId/lab/credit       { paymentRef } paid outside the app, nothing booked yet: they hold the credit
@@ -20,7 +23,8 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok } from "../lib/http.ts";
-import { requireDesk, requireUser, works } from "../lib/auth.ts";
+import { liveOnly, requireDesk, requireUser, works } from "../lib/auth.ts";
+import { customer, seller } from "./sales.ts";
 import * as rc from "../integrations/redcliffe.ts";
 import { bookingQuery, cancelBookingFor, expireHolds, fulfilLabBooking, giveCreditBack, holdBooking, moveBooking, toLabBooking } from "./labs.ts";
 import * as links from "../lib/paymentLinks.ts";
@@ -31,6 +35,17 @@ export const adminLabRoutes = new Hono();
 
 /** The blood test desk (the operations team), or an admin. */
 const admin = (c: Context) => requireDesk(c, "BLOOD_TESTS");
+/**
+ * Who may book a patient's blood test: the desk or an admin, or a salesperson for their own lead (the sales panel's
+ * own check: anyone else's answers 404). Without `patientId`, only whether they may book at all.
+ */
+async function booker(c: Context, patientId?: number) {
+  const me = await requireUser(c, "OPS", "SALES");
+  if (me.role !== "SALES") return works(me, "BLOOD_TESTS") ? me : fail(403, "You do not have access to this.");
+  const x = await seller(c);
+  if (patientId !== undefined) await customer(x, patientId);
+  return me;
+}
 const name = sql`coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), pu.full_name, 'Patient ' || pu.id)`;
 const iso = (col: string) => sql`to_char(${sql(col)} at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"')`;
 /** The lab's own errors (a time just taken, an address it does not reach) in words admin can act on. */
@@ -67,7 +82,9 @@ adminLabRoutes.get("/admin/pipeline", async (c) => {
   // each list is its own plain query, one after the other: a fresh piece of SQL every time, never one shared
   // between queries that run at once
   const base = () => sql`pu.id::text as "patientId", ${name} as "patientName", pu.mobile as "patientMobile", pp.salesperson`;
-  const from = () => sql`from users pu left join patient_profiles pp on pp.user_id = pu.id left join eligibility e on e.user_id = pu.id`;
+  // real data only (lib/auth.ts): the test patients are not in any list
+  const from = () => sql`from (select * from users u where true ${liveOnly(me, "u.mobile")}) pu
+    left join patient_profiles pp on pp.user_id = pu.id left join eligibility e on e.user_id = pu.id`;
   const lists = [
     // signed up and gone quiet before a blood test: no test booked and no report of their own sent in
     sql`select ${base()}, ${iso("pu.created_at")} as since,
@@ -119,7 +136,7 @@ adminLabRoutes.get("/admin/pipeline", async (c) => {
 // ---------------------------------------------------------------- booking a blood test for a patient
 
 adminLabRoutes.get("/admin/patients/:patientId/lab", async (c) => {
-  const me = await admin(c);
+  const me = await booker(c, intParam(c.req.param("patientId"), "patient"));
   const p = await patient(intParam(c.req.param("patientId"), "patient"));
   await expireHolds(p.id);
   const [credit] = await sql`select lab_credit from eligibility where user_id = ${p.id}`;
@@ -130,7 +147,8 @@ adminLabRoutes.get("/admin/patients/:patientId/lab", async (c) => {
     sql`select b.*, a.line1, a.line2, a.city, a.state, a.pincode from lab_bookings b left join addresses a on a.id = b.address_id
         where b.user_id = ${p.id} order by b.created_at desc limit 8`,
   ]);
-  await sql`insert into audit_log (patient_id, actor_id, action) values (${p.id}, ${me.id}, 'Viewed blood test bookings (care team)')`;
+  await sql`insert into audit_log (patient_id, actor_id, action)
+            values (${p.id}, ${me.id}, ${`Viewed blood test bookings (${me.role === "SALES" ? "sales" : "care team"})`})`;
   return ok(c, {
     person: { name: p.name.startsWith("Patient ") ? "" : p.name, age: p.age_years ?? null, gender: p.gender ?? null },
     addresses: addresses.map((a) => ({ id: String(a.id), line: [a.line1, a.city, a.pincode].filter(Boolean).join(", "), placed: a.placed })),
@@ -194,12 +212,12 @@ adminLabRoutes.delete("/admin/patients/:patientId/lab/credit", async (c) => {
 });
 
 adminLabRoutes.get("/admin/lab/places", async (c) => {
-  await admin(c);
+  await booker(c);
   return ok(c, await lab(rc.searchPlaces(c.req.query("q") ?? "", null)));
 });
 
 adminLabRoutes.post("/admin/patients/:patientId/addresses", async (c) => {
-  const me = await admin(c);
+  const me = await booker(c, intParam(c.req.param("patientId"), "patient"));
   const p = await patient(intParam(c.req.param("patientId"), "patient"));
   const b = await body<Record<string, unknown>>(c);
   const line = String(b.addressLine ?? "").trim().slice(0, 300);
@@ -221,7 +239,7 @@ adminLabRoutes.post("/admin/patients/:patientId/addresses", async (c) => {
 });
 
 adminLabRoutes.get("/admin/patients/:patientId/lab/slots", async (c) => {
-  await admin(c);
+  await booker(c, intParam(c.req.param("patientId"), "patient"));
   const p = await patient(intParam(c.req.param("patientId"), "patient"));
   const [a] = await sql`select latitude, longitude from addresses where id = ${Number(c.req.query("addressId")) || 0} and user_id = ${p.id}`;
   if (!a) fail(404, "That address was not found.");
@@ -230,8 +248,12 @@ adminLabRoutes.get("/admin/patients/:patientId/lab/slots", async (c) => {
 });
 
 adminLabRoutes.post("/admin/patients/:patientId/lab/bookings", async (c) => {
-  const me = await admin(c);
+  const me = await booker(c, intParam(c.req.param("patientId"), "patient"));
   const p = await patient(intParam(c.req.param("patientId"), "patient"));
+  // a salesperson books only on a payment already made (the Nano plan's credit): holding a time that waits for
+  // payment, and taking that payment, stay with the team
+  if (me.role === "SALES" && !(await sql`select 1 from eligibility where user_id = ${p.id} and lab_credit`).length)
+    fail(409, "The Nano plan is not paid yet. Send them its payment link first. The blood test is booked once it is paid.");
   const b = await body<{ addressId?: unknown; collectionDate?: unknown; slotId?: unknown; person?: { name?: unknown; age?: unknown; gender?: unknown } }>(c);
   const [care] = await sql`select code, lab_package_code from care_packages where includes_lab_tests and lab_package_code is not null order by price_rupees limit 1`;
   if (!care) fail(409, "No blood test package is on sale.");
@@ -292,8 +314,9 @@ adminLabRoutes.post("/admin/lab-bookings/:id/paid", async (c) => {
 });
 
 adminLabRoutes.post("/admin/lab-bookings/:id/move", async (c) => {
-  const me = await admin(c);
+  await booker(c);
   const row = await booking(c.req.param("id"));
+  const me = await booker(c, row.user_id);
   const b = await body<{ collectionDate?: unknown; slotId?: unknown }>(c);
   const saved = await moveBooking(row, String(b.collectionDate ?? ""), Number(b.slotId));
   await sql`insert into audit_log (patient_id, actor_id, action) values (${row.user_id}, ${me.id}, 'Moved the blood test for the patient')`;

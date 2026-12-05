@@ -1,10 +1,11 @@
-# WhatsApp: every notice, to patients and doctors
+# WhatsApp: every notice, to patients, doctors and salespeople
 
 ## Purpose
 
 Everything important that happens in inrange reaches the person on WhatsApp, with a button that opens the
 exact page in the app: a booking opens the consultation (the 100ms video room is one tap from there), a
-prescription opens the prescription, an order opens that order. Patients and doctors each opt in. The app
+prescription opens the prescription, an order opens that order, a new lead opens the lead. Patients, doctors
+and salespeople each opt in. The app
 always shows everything too; WhatsApp only tells people there is something to see or do. Since the client's
 call of 3 Dec 2026 some messages also carry an image (the doctor's or the counsellor's card) or a PDF (the
 blood test guide, the range assessment brochure).
@@ -12,7 +13,7 @@ blood test guide, the range assessment brochure).
 - Backend: `lib/messages.ts` (every template: name, category, wording, samples, image or PDF, buttons, deep
   links), `lib/notify.ts` (the queue: claim, re-check, send, retry), `lib/notices.ts` (consultations, the
   counsellor's introduction, blood tests, the review, the range report, chat, failed payments, the guide for a
-  new lead), `lib/medicineFlow.ts` (the medicine flow, [medicine-flow.md](medicine-flow.md)), `lib/replies.ts`
+  new lead, the salesperson's alerts about their leads), `lib/medicineFlow.ts` (the medicine flow, [medicine-flow.md](medicine-flow.md)), `lib/replies.ts`
   (taps and messages back), `integrations/whatsapp.ts` (Meta's Cloud API, Graph v26.0), `routes/jobs.ts` (the
   tick and the webhook), `routes/cards.ts` (the public card data). Schema:
   `migrations/20261117000100_medicine_flow.sql` (`patient_messages`, which holds doctors' notices too),
@@ -21,8 +22,9 @@ blood test guide, the range assessment brochure).
   `patient_messages.vars.header`.
 - Web app: the cards (`src/app/card/[kind]/[id]/route.tsx`, data from `src/services/cardService.ts`), the files
   (`public/files/`), the fonts the cards are drawn in (`public/fonts/`), the patient's consent (onboarding, the
-  free check, Profile > Updates on WhatsApp), the doctor's WhatsApp alerts (Hours), the deep links, the admin's
-  Medicine > Messages (every message, sent or not and why).
+  free check, Profile > Updates on WhatsApp), the doctor's WhatsApp alerts (Hours), the salesperson's (the sales
+  panel, `src/app/sales/components/WhatsAppAlertsSwitch.tsx`), the deep links, the admin's Medicine > Messages
+  (every message, sent or not and why).
 
 ## What is sent, and when
 
@@ -51,6 +53,18 @@ blood test guide, the range assessment brochure).
 | The medicine flow: check-ins, orders, deliveries, supply, doses | [medicine-flow.md](medicine-flow.md) | | the order, the prescription |
 | Someone becomes a lead: the free check's details step, or a first sign-in | 30 minutes later, in daytime: the range assessment guide (PDF; the one Marketing message), unless they have paid anything by then | | |
 | The lead taps "Call me back" on the guide | A short acknowledgement, and a follow-up due for their salesperson | | |
+
+To the salesperson (5 Dec 2026, the head of sales asked for an alert on new leads and on leads going late; the
+company has no mailbox, so WhatsApp):
+
+| Event | Salesperson | Opens |
+| --- | --- | --- |
+| A lead is given to them: by itself at sign-up (`assignNewLead`), or by hand on the lead's page by an admin or the consultations desk (`PATCH /admin/medicine/patients/:id/salesperson`, only when the salesperson changes). Never for a lead taken away; there is no bulk move | New lead, with the time to call it by (30 minutes of working time from then, `callBy`) | `/sales/leads/<id>` |
+| That time comes and no call has been noted on the lead since it was given (`lead_updates`) | Not called yet, once per lead given, in daytime | `/sales/leads/<id>` |
+
+The late alert is queued with the first, for the time to call by (`notices.leadAssigned`); the tick sends it then
+and checks again just before: called since (any call note), paid anything, given to someone else or taken away, or
+the salesperson off the team, and it is skipped with the reason.
 
 Reminders queue with their send time when the booking is made, and each one is checked again just before
 it goes: a consultation that moved, was cancelled or has started, a patient already in the room, a
@@ -117,6 +131,8 @@ domain is part of each template) delete the old ones in WhatsApp Manager and syn
 | `doctor_patient_waiting` (DR_PATIENT_WAITING) | Utility | Your patient for the {{1}} consultation has joined and is waiting. Open it from the link below to join. | 10:30 am | URL: Open consultation (/doctor-dashboard/consultations/{id}) | expires 1 h |
 | `doctor_prescription_to_send` (DR_NOTE_TO_SIGN) | Utility | The prescription for your {{1}} consultation has not reached the patient yet. Finish it and send it from the link below. | 10:30 am | URL: Open consultation (/doctor-dashboard/consultations/{id}) | at once |
 | `doctor_patient_message` (DR_PATIENT_MESSAGE) | Utility | A patient has sent you a message in the inrange app. You can read it from the link below. | none | URL: Read the message (/doctor-dashboard/messages?p={id}) | at once |
+| `team_new_lead` (TEAM_NEW_LEAD) | Utility | You have a new lead to call by {{1}}. Open it from the link below. | Mon, 7 Dec, 10:30 am | URL: Open the lead (/sales/leads/{id}) | at once |
+| `team_lead_late` (TEAM_LEAD_LATE) | Utility | A lead of yours was due a call by {{1}} and has not been called yet. Open it from the link below. | Mon, 7 Dec, 10:30 am | URL: Open the lead (/sales/leads/{id}) | at the time to call by, 9 am to 9 pm |
 
 Replies inside WhatsApp's 24-hour window after the person writes or taps are session messages (`ACKS` in
 `lib/messages.ts`, "Call me back" included; the skip reasons are an interactive list). Since 1 Oct 2026 Meta
@@ -178,8 +194,8 @@ charges for these too.
   Messaging Policy and may not be sold in the chat. The check-ins are care follow-ups ("Is anything
   unclear?"), the supply alert says when the supply runs out, and ordering and paying happen in the app.
 - **No health details in a body.** No medicine names, molecules, doses, diagnoses, lab values or prices in a
-  message, and the prescription PDF is never uploaded: the button opens it in the signed-in app. Doctors'
-  notices never name the patient. A PDF the client supplied may carry more (the brochure: a price, a medicine
+  message, and the prescription PDF is never uploaded: the button opens it in the signed-in app. Doctors' and
+  salespeople's notices never name the patient or the lead. A PDF the client supplied may carry more (the brochure: a price, a medicine
   class); see "Open points" below.
 - **Variables** never start or end the body; parameters are cleaned of newlines, tabs and runs of spaces
   (Meta refuses them) and never empty. Quick replies come before URL buttons; labels stay within 20
@@ -200,19 +216,22 @@ charges for these too.
   onboarding; without it by then the guide is skipped for good ("Not opted in to WhatsApp"). See "Open points"
   for the consent's wording.
 - **Doctors:** Hours > WhatsApp alerts records the doctor's own `WHATSAPP` consent (`doctor-2026-11`).
+- **Salespeople:** the switch "WhatsApp alerts for new leads" under the head of the sales panel (`/sales`) records
+  the salesperson's own `WHATSAPP` consent (`sales-2026-12`). Off by default; an admin has none to set.
 - **STOP** (also "stop.", "unsubscribe", "band karo", "बंद") from anyone revokes their consent and confirms.
   "Cancel" is not an opt-out: it goes to the care team like any other message. WhatsApp's own "stop
   promotions" in the chat is kept by Meta: a marketing message to that person fails with 131050 and is not
   retried (we do not subscribe to the `user_preferences` webhook; there is only one marketing message, ever).
 - Without an active consent nothing is sent; the row is recorded as "Not opted in to WhatsApp".
-- Test accounts (`TEST_MOBILES`: the seeded doctors and the `98000…` patients) are never sent a real
-  message once WhatsApp is live, the brochure included: their numbers are made up and may belong to someone.
+- Test accounts (`TEST_MOBILES`: the seeded doctors, the `98000…` patients and test salespeople) are never sent a
+  real message once WhatsApp is live, the brochure included: their numbers are made up and may belong to someone.
 
 ## Sending, retries and the webhook
 
 - **Queue** (`lib/notify.ts`): a message is a `patient_messages` row with a unique `dedupe_key`; queuing the
   same trigger twice does nothing (the counsellor's introduction is keyed per patient, the guide per person,
-  the range report per report, each blood test reminder per time it names). `deliver` claims the row (status
+  the range report per report, each blood test reminder per time it names, a salesperson's alerts per lead,
+  salesperson and the minute it was given). `deliver` claims the row (status
   QUEUED and due, pushed 10 minutes on), so a request and the tick can never both send it, and nothing goes
   before its time.
 - **Errors:** Meta's code decides. Rate limits and Meta's temporary errors (130429, 131000, 131016, 131056,
@@ -245,6 +264,8 @@ charges for these too.
 | GET | `/files/inrange-blood-test-guide.pdf`, `/files/inrange-range-assessment.pdf` (web app) | anyone (public, noindex, never linked) | The PDFs messages carry |
 | GET | `/api/doctor/whatsapp` | doctor | `{ on, mobile }` (`getWhatsAppAlerts`) |
 | PUT | `/api/doctor/whatsapp` | doctor | `{ on }`: the opt-in recorded or revoked (`setWhatsAppAlerts`) |
+| GET | `/api/sales/whatsapp` | salesperson (an admin gets 403) | `{ on, mobile }` (`getSalesWhatsApp`) |
+| PUT | `/api/sales/whatsapp` | salesperson (an admin gets 403) | `{ on }`: the opt-in recorded or revoked (`setSalesWhatsApp`) |
 | PATCH | `/api/patient/reminders` | patient | Only the switches sent change (`whatsappReminders` is the consent) |
 | GET | `/api/admin/medicine/messages?patientId=&status=` | admin, coach | Every message, sent or not and why (a patient's list is logged) |
 | POST | `/api/admin/medicine/messages/:id/reply` | admin, test mode only | Plays a reply, "Call me back" (`CALLBACK`) included (logged with who played it) |
@@ -354,8 +375,9 @@ Each step says exactly what to do. `<ref>` is the Supabase project's reference (
 7. **The cards:** fill in each salesperson's card (photo, title, years, patients served, about, helps with)
    and the doctors' card fields. The counsellor's introduction goes only for a salesperson with a photo; empty
    fields are simply left off a card.
-8. **The templates:** sign in to the admin, open the browser's console (right click > Inspect > Console) and
-   run:
+8. **The templates:** sign in to the admin, open Messages (the WhatsApp tab) and press "Send templates to
+   WhatsApp for approval" (5 Dec 2026; before WhatsApp is connected the tab says so instead). Or, from the
+   browser's console (right click > Inspect > Console):
    `fetch("https://<ref>.supabase.co/functions/v1/api/admin/whatsapp/templates/sync", { method: "POST", headers: { Authorization: "Bearer " + localStorage.getItem("inrange_auth_token") } }).then(r => r.json()).then(r => console.table(r.data))`
    It lists every template with its status and category. PENDING turns APPROVED within minutes (up to 24
    hours); run it again to see. A note says what to fix: "Set WHATSAPP_APP_ID..." (step 5), "the sample ...

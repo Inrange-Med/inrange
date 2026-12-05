@@ -19,24 +19,37 @@ the test people behind; remove them when the pilot is cleaned.
   prescription  one month at most, plan or not
   3 Dec 2026    open times are 20 minutes and never overlap; a follow-up opens 25 days after the last consultation:
                 the salesperson is told the day in words and refused earlier, an admin may still book earlier
+  5 Dec 2026    access: an admin adds and removes an admin (a test number, 980000...); with real data only an admin
+                sees no 98000 patient in the leads, the reviews or the sales team, and a test patient by id is not
+                found; a sales lead sees every lead and gives one to another salesperson, a plain salesperson cannot;
+                a test patient is offered only the test doctors' times. Each flag is switched back and the lead
+                given back; the removed admin keeps a sign-in that reaches nothing.
+  4 Dec 2026    the salesperson books a first consultation before the review and before payment, told what is
+                open; the lead's page lists the report and its salesperson opens the file, another cannot; admin
+                sees it with the review; the salesperson reaches the blood test booking of their own lead only,
+                books only on a payment made; a lead's source has a label, kept from the first time
+  5 Dec 2026    the salesperson's WhatsApp alerts: off by default; on, a lead given to them queues TEAM_NEW_LEAD (and
+                TEAM_LEAD_LATE for the time to call by); off, the row says not opted in; a lead taken away says nothing
 """
-import json, os, sys, time, urllib.request, urllib.error
+import json, os, sys, time, urllib.request, urllib.error, uuid
 from datetime import date, datetime, timedelta, timezone
 
 BASE = os.environ.get("BASE", "https://wcsglsrjixfrobujchen.supabase.co/functions/v1").rstrip("/")
 OTP = os.environ["OTP"]
 ADMIN = os.environ["ADMIN"]
 RUN = str(int(time.time()))[-4:]
-PATIENT, OTHER, SELLER, SELLER2, COACH, FITNESS, OPS = (f"98000{n}{RUN}" for n in (5, 4, 3, 2, 1, 6, 7))
+PATIENT, OTHER, SELLER, SELLER2, COACH, FITNESS, OPS, ADMIN2 = (f"98000{n}{RUN}" for n in (5, 4, 3, 2, 1, 6, 7, 0))
 IST = timezone(timedelta(hours=5, minutes=30))
 passed = 0
 
 
-def call(method, path, token=None, body=None):
+def call(method, path, token=None, body=None, raw=None, ctype=None):
     h = {"Accept": "application/json"}
     data = None
     if body is not None:
         data, h["Content-Type"] = json.dumps(body).encode(), "application/json"
+    if raw is not None:
+        data, h["Content-Type"] = raw, ctype
     if token:
         h["Authorization"] = f"Bearer {token}"
     try:
@@ -48,6 +61,27 @@ def call(method, path, token=None, body=None):
             return e.code, json.loads(raw or b"null")
         except ValueError:
             return e.code, None
+
+
+def opens(path, token):
+    """The status of a file route (the body is the file itself, never JSON)."""
+    req = urllib.request.Request(BASE + path, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            r.read()
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def upload_report(token):
+    """The patient sends a report for review (purpose ELIGIBILITY): a small PNG, different on every run."""
+    bd = uuid.uuid4().hex
+    png = b"\x89PNG\r\n\x1a\n" + bytes(200) + RUN.encode()
+    form = (f"--{bd}\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\nELIGIBILITY\r\n"
+            f"--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report.png\"\r\nContent-Type: image/png\r\n\r\n").encode() \
+        + png + f"\r\n--{bd}--\r\n".encode()
+    return call("POST", "/api/reports", token, raw=form, ctype=f"multipart/form-data; boundary={bd}")
 
 
 def step(name, cond, detail=""):
@@ -87,9 +121,9 @@ def main():
     sid, sid2 = (next(p["id"] for p in team if p["fullName"] == names[m]) for m in (SELLER, SELLER2))
     s, b = call("POST", "/api/admin/salespeople", admin, {"fullName": f"Test Clash {RUN}", "mobile": PATIENT})
     step("a patient's number cannot become a salesperson's sign-in", s == 409, b)
-    seller, _, role = sign_in(SELLER)
+    seller, seller_id, role = sign_in(SELLER)
     step("the salesperson's role is SALES", role == "SALES", role)
-    seller2, _, _ = sign_in(SELLER2)
+    seller2, seller2_id, _ = sign_in(SELLER2)
     s, b = call("GET", "/api/sales/me", seller)
     step("the sales panel opens: no customers yet", s == 200 and b["data"]["patients"] == 0 and b["data"]["name"] == names[SELLER], b)
 
@@ -100,7 +134,8 @@ def main():
                   ("PUT", f"/api/admin/medicine/patients/{pid}/plan"), ("POST", "/api/admin/salespeople"), ("PATCH", "/api/admin/plans/1"),
                   ("GET", "/api/admin/pipeline"), ("GET", f"/api/admin/patients/{pid}/lab"), ("GET", "/api/admin/lab/places?q=delhi"),
                   ("POST", f"/api/admin/patients/{pid}/lab/bookings"), ("POST", f"/api/admin/patients/{pid}/addresses"),
-                  ("POST", "/api/admin/lab-bookings/LB-1/paid"), ("POST", "/api/admin/lab-bookings/LB-1/cancel")]
+                  ("POST", "/api/admin/lab-bookings/LB-1/paid"), ("POST", "/api/admin/lab-bookings/LB-1/cancel"),
+                  ("GET", "/api/admin/reviews/waiting"), ("GET", f"/api/admin/patients/{pid}/review")]
     doctor_only = [("GET", f"/api/doctor/patients/{pid}/page"), ("PUT", f"/api/doctor/patients/{pid}/prescription"), ("GET", "/api/doctor/patients")]
     patient_only = [("GET", "/api/patient/next-step"), ("GET", "/api/care/cart"), ("GET", "/api/care/coach-plans"), ("GET", "/api/payments")]
     sales_only = [("GET", "/api/sales/me"), ("GET", "/api/sales/patients"), ("GET", f"/api/sales/patients/{pid}"), ("GET", "/api/sales/plans"),
@@ -108,7 +143,9 @@ def main():
     coach_only = [("GET", "/api/coach/patients"), ("GET", f"/api/coach/patients/{pid}"), ("PUT", f"/api/coach/patients/{pid}/plans/diet"),
                   ("POST", f"/api/coach/patients/{pid}/calls")]
     files = [("GET", "/api/files/prescriptions/1"), ("GET", "/api/files/reports/1")]
-    ok, bad = refused(seller, admin_only + doctor_only + patient_only + coach_only + files)
+    # 4 Dec 2026: the address search for a blood test is a salesperson's too (no patient in it); the rest of the blood
+    # test routes answer them only for their own lead, and pid is nobody's yet
+    ok, bad = refused(seller, [r for r in admin_only if "/lab/places" not in r[1]] + doctor_only + patient_only + coach_only + files)
     step("a salesperson reaches nothing of admin's, a doctor's, a patient's or a coach's", ok, bad)
     ok, bad = refused(other, admin_only + doctor_only + sales_only + coach_only)
     step("a patient reaches nothing of admin's, a doctor's, sales' or a coach's", ok, bad)
@@ -177,13 +214,55 @@ def main():
     # ---------------------------------------------------------------- a customer is assigned
     s, b = call("GET", f"/api/sales/patients/{pid}", seller)
     step("a salesperson cannot open a patient who is not theirs", s == 404, b)
+    # 5 Dec 2026: the salesperson's WhatsApp alerts, off until they turn them on
+    s, b = call("GET", "/api/sales/whatsapp", seller)
+    step("the salesperson's WhatsApp alerts start off", s == 200 and b["data"]["on"] is False and b["data"]["mobile"] == SELLER, b)
+    s, b = call("PUT", "/api/sales/whatsapp", seller, {"on": True})
+    step("the salesperson turns them on", s == 200 and call("GET", "/api/sales/whatsapp", seller)[1]["data"]["on"] is True, b)
+    s, b = call("PUT", "/api/sales/whatsapp", admin, {"on": True})
+    step("an admin has no sales alerts to turn on", s == 403, b)
     s, b = call("PATCH", f"/api/admin/medicine/patients/{pid}/salesperson", admin, {"salespersonId": sid})
     step("admin assigns the patient to the salesperson", s == 200, b)
+    alerts = lambda who: [m for m in call("GET", "/api/admin/medicine/messages", admin)[1]["data"] if m["patientId"] == str(who)]
+    got = alerts(seller_id)
+    step("the salesperson is told on WhatsApp (test mode: recorded as sent), and the late alert waits for the time to call by",
+         any(m["kind"] == "TEAM_NEW_LEAD" and (m["status"] == "SENT" or m["skipReason"] == "Test account: not sent") for m in got)
+         and any(m["kind"] == "TEAM_LEAD_LATE" and m["status"] == "QUEUED" and m["sendAfter"] > datetime.now(IST).isoformat() for m in got), got)
+    s, b = call("PATCH", f"/api/admin/medicine/patients/{oid}/salesperson", admin, {"salespersonId": sid2})
+    got = alerts(seller2_id)
+    step("a salesperson who has not turned them on is sent nothing, and the row says why", s == 200
+         and any(m["kind"] == "TEAM_NEW_LEAD" and m["status"] == "SKIPPED" and m["skipReason"] == "Not opted in to WhatsApp" for m in got), got)
+    call("PATCH", f"/api/admin/medicine/patients/{oid}/salesperson", admin, {"salespersonId": None})
+    step("a lead taken away says nothing", len(alerts(seller2_id)) == len(got), alerts(seller2_id))
     s, b = call("GET", "/api/sales/patients", seller)
     step("the salesperson sees their customer, and only them", s == 200 and [p["id"] for p in b["data"]] == [str(pid)], b)
     s, b = call("GET", f"/api/sales/patients/{pid}", seller)
     step("and opens them: where they stand, no plan, no links", s == 200 and b["data"]["lead"]["planName"] is None
          and b["data"]["lead"]["stage"] in ("NEW", "PAID") and b["data"]["links"] == [] and b["data"]["sale"] is None, b)
+    # 4 Dec 2026: the report is where the salesperson looks for it, and they book their own lead's blood test
+    s, b = upload_report(patient)
+    step("the patient sends a report for review", s in (200, 201) and b["data"]["reviewStatus"] == "UNDER_REVIEW", b)
+    rep = str(b["data"]["id"])
+    s, b = call("GET", f"/api/sales/patients/{pid}", seller)
+    got = next((r for r in b["data"].get("reports", []) if str(r["id"]) == rep), None) if s == 200 else None
+    step("the lead's page lists it, waiting for the review, with its file", got and got["reviewStatus"] == "UNDER_REVIEW"
+         and got["source"] == "UPLOADED" and got["file"] == f"/api/files/reports/{rep}", b)
+    step("their salesperson opens the file", opens(f"/api/files/reports/{rep}", seller) == 200)
+    step("another salesperson cannot", opens(f"/api/files/reports/{rep}", seller2) == 404)
+    s, b = call("GET", f"/api/admin/patients/{pid}/review", admin)
+    step("admin sees it where the patient is, with the review to decide", s == 200 and b["data"]["review"]["stage"] == "UNDER_REVIEW"
+         and any(str(r["id"]) == rep for r in b["data"]["reports"]), b)
+    s, b = call("GET", "/api/admin/reviews/waiting", admin)
+    step("and admin's menu counts what waits", s == 200 and b["data"]["waiting"] >= 1, b)
+    s, b = call("GET", f"/api/admin/patients/{pid}/lab", seller)
+    step("the salesperson opens their lead's blood test booking", s == 200 and "bookings" in b["data"], b)
+    s, b = call("GET", f"/api/admin/patients/{pid}/lab", seller2)
+    step("another salesperson cannot", s == 404, b)
+    s, b = call("POST", f"/api/admin/patients/{pid}/lab/bookings", seller, {"addressId": 1, "collectionDate": day(1), "slotId": 1})
+    step("the salesperson books a blood test only on a payment already made", s == 409 and "not paid" in (b or {}).get("message", ""), b)
+    ok, bad = refused(seller, [("POST", f"/api/admin/patients/{pid}/lab/credit"), ("POST", "/api/admin/lab-bookings/LB-1/paid"),
+                               ("POST", "/api/admin/lab-bookings/LB-1/payment-link"), ("POST", "/api/admin/lab-bookings/LB-1/cancel")])
+    step("payments, payment links and cancelling a blood test stay with the team", ok, bad)
     s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {})
     step("a call note needs something in it", s == 400, b)
     tomorrow = (datetime.now(IST) + timedelta(days=1)).date().isoformat()
@@ -216,9 +295,13 @@ def main():
          got.get("salespersonId") and got.get("status") is None and got.get("callBy"), b)
     # a number given on the free check is a lead before any code is entered, with what they answered
     typed = f"980009{RUN}"
-    s, b = call("POST", "/api/leads", None, {"mobile": typed, "firstName": "Typed", "lastName": "Only", "email": "typed@example.com", "consent": True,
-                "firstStep": "LAB", "answers": {"gender": "Female", "ageYears": 41, "heightCm": 160, "weightKg": 82, "weightLossExperience": ["SELF_DIET"],
-                                                 "noConditions": False, "conditions": [{"code": "T2D"}]}})
+    typed_lead = {"mobile": typed, "firstName": "Typed", "lastName": "Only", "email": "typed@example.com", "consent": True,
+                  "firstStep": "LAB", "answers": {"gender": "Female", "ageYears": 41, "heightCm": 160, "weightKg": 82, "weightLossExperience": ["SELF_DIET"],
+                                                  "noConditions": False, "conditions": [{"code": "T2D"}]},
+                  # 4 Dec 2026: where they came from, as the public site keeps it on the first page of the visit
+                  "source": {"utmSource": "facebook", "utmMedium": "paid_social", "utmCampaign": f"test-{RUN}", "clickId": "fbclid",
+                             "referrer": "l.facebook.com", "landing": "/"}}
+    s, b = call("POST", "/api/leads", None, typed_lead)
     step("the free check hands over a number with consent", s == 200, b)
     s, b = call("GET", f"/api/sales/patients?q={typed}", admin)
     got = b["data"][0] if s == 200 and b["data"] else {}
@@ -227,6 +310,14 @@ def main():
          and got.get("conditions") == "Type 2 diabetes" and got.get("firstStep") == "LAB" and got.get("nanoPaid") is False
          and got.get("stage") == "NEW" and got.get("callBy") and got.get("salespersonId"), got)
     typed_id = got.get("id")
+    step("its source has one label, with the campaign", got.get("source") == "Meta ad" and got.get("campaign") == f"test-{RUN}", got)
+    call("POST", "/api/leads", None, {**typed_lead, "source": {"referrer": "www.google.com", "landing": "/tools/bmi"}})
+    got = call("GET", f"/api/sales/patients?q={typed}", admin)[1]["data"][0]
+    step("a later check never changes where they first came from", got["source"] == "Meta ad" and got["campaign"] == f"test-{RUN}", got)
+    s, b = call("GET", "/api/sales/numbers", admin)
+    step("the day's count says how many new leads came from ads", s == 200 and b["data"][0]["fromAds"] >= 1, b)
+    s, b = call("GET", f"/api/sales/patients?q={newcomer}", admin)
+    step("a sign-up that left no source (as every lead before 4 Dec) says Not recorded", s == 200 and b["data"][0]["source"] == "Not recorded", b)
     s, b = call("POST", f"/api/sales/patients/{typed_id}/nano-link", admin)
     step("a payment link for the Nano plan is made", s == 200 and b["data"]["url"].startswith("http") and b["data"]["amountRupees"] > 0, b)
     d = call("GET", f"/api/sales/patients/{typed_id}", admin)[1]["data"]
@@ -419,14 +510,19 @@ def main():
             step("and the page shows the new time", free[1]["StartTime"] in next(a["startsAt"] for a in b["data"]["consultations"] if a["id"] == cid), b["data"]["consultations"])
         s, b = call("POST", f"/api/admin/consultations/{cid}/cancel", admin, {"reason": "Test: sales and coach journey"})
         step("admin cancels it", s == 200, b)
+        # 4 Dec 2026: the first consultation is booked by hand whatever is open (the report sent above waits for its
+        # review, and nothing was paid for it): the answer says what is open, never "not yet"
         s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
-        step("a first consultation waits for the report to be reviewed", s == 200 and "report is reviewed" in (b["data"]["why"] or ""), b)
+        notes = " ".join(b["data"].get("notes") or []) if s == 200 else ""
+        step("a first consultation can be booked before the review and the payment, and the page says what is open",
+             s == 200 and b["data"]["why"] is None and b["data"]["first"] is True and "not been reviewed" in notes and "not paid" in notes, b)
         s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[0]["SlotId"]})
-        step("so the salesperson cannot book it yet", s == 409, b)
-        # 3 Dec 2026: a follow-up opens 25 days after the last consultation; an admin may still book earlier
-        s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[0]["SlotId"]})
-        step("admin books the consultation again", s == 200, b)
+        step("the salesperson books it, and the answer says what is still open",
+             s == 200 and "not been reviewed" in (b or {}).get("message", "") and "not paid" in b["message"], b)
         held = b["data"]["appointmentId"]
+        s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
+        step("one consultation at a time: the next answer is to change its time", s == 200 and "already booked" in (b["data"]["why"] or ""), b)
+        # 3 Dec 2026: a follow-up opens 25 days after the last consultation; an admin may still book earlier
         call("GET", f"/api/video/appointments/{held}/join", doctor)
         s, b = call("POST", f"/api/video/appointments/{held}/end", doctor)
         step("the doctor holds it and ends it", s == 200, b)
@@ -441,6 +537,12 @@ def main():
             s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[1]["SlotId"]})
             step("an admin still can (side effects are seen through the coach)", s == 200, b)
             call("POST", f"/api/admin/consultations/{b['data']['appointmentId']}/cancel", admin, {"reason": "Test: the 25-day rule"})
+
+    # 4 Dec 2026: the review is decided where the patient is (the same decision as on Reviews), and the lead's page says so
+    s, b = call("POST", f"/api/admin/reviews/{pid}", admin, {"decision": "APPROVED"})
+    step("admin approves the report", s == 200, b)
+    got = next((r for r in call("GET", f"/api/sales/patients/{pid}", admin)[1]["data"]["reports"] if str(r["id"]) == rep), {})
+    step("and the lead's page shows it approved", got.get("reviewStatus") == "APPROVED", got)
 
     # ---------------------------------------------------------------- the range report (3 Dec 2026 call)
     s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
@@ -478,6 +580,82 @@ def main():
     step("a WhatsApp message about it is queued or sent", s == 200 and "RANGE_REPORT" in str(b), str(b)[:300])
     s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
     step("the next report starts from the values confirmed last time", s == 200 and len(b["data"]["values"]) == len(values) and b["data"]["last"]["sent"], b)
+
+    # ---------------------------------------------------------------- access (5 Dec 2026)
+    # admins added and removed from the Team page
+    s, b = call("POST", "/api/admin/admins", admin, {"fullName": f"Test Admin {RUN}", "mobile": PATIENT})
+    step("a patient's number cannot become an admin's", s == 409 and "patient" in b["message"], b)
+    s, b = call("POST", "/api/admin/admins", admin, {"fullName": f"Test Admin {RUN}", "mobile": SELLER2})
+    step("nor a salesperson's", s == 409 and "salesperson" in b["message"], b)
+    s, b = call("POST", "/api/admin/admins", admin, {"fullName": f"Test Admin {RUN}", "mobile": ADMIN2})
+    step("admin adds an admin", s == 200 and any(a["mobile"] == ADMIN2 and a["liveOnly"] is False for a in b["data"]), b)
+    aid = next(a["id"] for a in b["data"] if a["mobile"] == ADMIN2)
+    my_id = next(a["id"] for a in b["data"] if a["you"])
+    admin2, _, role = sign_in(ADMIN2)
+    step("they sign in as an admin", role == "ADMIN", role)
+    s, b = call("DELETE", f"/api/admin/admins/{my_id}", admin)
+    step("nobody removes themselves", s == 409, b)
+    ok, bad = refused(seller, [("GET", "/api/admin/admins"), ("POST", "/api/admin/admins"), ("PATCH", f"/api/admin/admins/{aid}"),
+                               ("DELETE", f"/api/admin/admins/{aid}")])
+    step("only an admin reaches the admins", ok, bad)
+    # real data only: no test patient, test salesperson or test doctor anywhere they look
+    s, b = call("PATCH", f"/api/admin/admins/{aid}", admin, {"liveOnly": True})
+    step("admin switches on real data only for the new admin", s == 200 and any(a["id"] == aid and a["liveOnly"] for a in b["data"]), b)
+    s, b = call("GET", "/api/sales/patients", admin2)
+    step("with real data only, the leads list has no test patient", s == 200 and not any(x["mobile"].startswith("98000") for x in b["data"]),
+         [x["mobile"] for x in (b.get("data") or [])][:20])
+    s, b = call("GET", "/api/admin/reviews", admin2)
+    rows = (b.get("data") or {}).get("waiting", []) + (b.get("data") or {}).get("decided", []) + (b.get("data") or {}).get("awaitingLab", [])
+    step("nor the reviews list", s == 200 and not any(str(r["mobile"]).startswith("98000") for r in rows), [r["mobile"] for r in rows][:20])
+    s, b = call("GET", "/api/admin/salespeople", admin2)
+    step("nor the sales team", s == 200 and not any(str(p["mobile"] or "").startswith("98000") or p["id"] in (sid, sid2) for p in b["data"]),
+         [(p["fullName"], p["mobile"]) for p in (b.get("data") or [])][:20])
+    s, b = call("GET", f"/api/admin/medicine/patients/{pid}", admin2)
+    step("a test patient asked for by id is not found", s == 404, b)
+    s, b = call("GET", f"/api/sales/patients/{pid}", admin2)
+    step("nor in the sales panel", s == 404, b)
+    s, b = call("GET", f"/api/sales/patients?q={PATIENT}", admin)
+    step("an admin without real data only still sees them", s == 200 and any(x["id"] == str(pid) for x in b["data"]), b)
+    s, b = call("DELETE", f"/api/admin/admins/{aid}", admin)
+    step("admin removes the new admin", s == 200 and not any(a["id"] == aid for a in b["data"]), b)
+    s, b = call("GET", "/api/admin/admins", admin2)
+    step("their session ends at once", s == 401, b)
+    # the sales lead: every lead, and gives a lead to another salesperson; a plain salesperson cannot
+    s, b = call("GET", "/api/sales/team", seller)
+    step("a plain salesperson has no team list", s == 403, b)
+    s, b = call("PATCH", f"/api/sales/patients/{oid}/salesperson", seller, {"salespersonId": sid})
+    step("and cannot give a lead to anyone", s == 403, b)
+    s, b = call("PATCH", f"/api/admin/salespeople/{sid2}", admin, {"manager": True})
+    step("admin makes the second salesperson a sales lead", s == 200 and next(p for p in b["data"] if p["id"] == sid2)["manager"] is True, b)
+    s, b = call("GET", "/api/sales/me", seller2)
+    step("the sales lead's panel shows every lead", s == 200 and b["data"]["admin"] is True, b)
+    s, b = call("GET", f"/api/sales/patients?q={OTHER}", seller2)
+    step("including a lead that is not theirs", s == 200 and any(x["id"] == str(oid) for x in b["data"]), b)
+    was_other = next(x["salespersonId"] for x in b["data"] if x["id"] == str(oid))
+    s, b = call("GET", "/api/sales/team", seller2)
+    step("they read the sales team", s == 200 and any(p["id"] == sid for p in b["data"]), b)
+    s, b = call("PATCH", f"/api/sales/patients/{oid}/salesperson", seller2, {"salespersonId": sid})
+    step("and give that lead to another salesperson", s == 200 and b["data"]["salespersonId"] == sid, b)
+    s, b = call("GET", f"/api/sales/patients/{oid}", seller)
+    step("who now has it", s == 200, b)
+    s, b = call("PATCH", f"/api/sales/patients/{oid}/salesperson", seller2, {"salespersonId": was_other})
+    step("the lead goes back to whoever had it", s == 200 and b["data"]["salespersonId"] == was_other, b)
+    s, b = call("PATCH", f"/api/admin/salespeople/{sid2}", admin, {"manager": False})
+    step("and the sales lead is a plain salesperson again", s == 200 and next(p for p in b["data"] if p["id"] == sid2)["manager"] is False, b)
+    if was_other != sid2:
+        s, b = call("GET", f"/api/sales/patients/{oid}", seller2)
+        step("who no longer reaches that lead", s == 404, b)
+    # a test patient is offered only the test doctors' times (TEST_MOBILES lists the seeded doctors 90000000..)
+    slot_day = (datetime.now(IST) + timedelta(days=1)).date().isoformat()
+    docs = call("GET", "/api/admin/doctors", admin)[1]["data"]
+    test_doc = lambda d: str(d["mobile"]).startswith("90000000")
+    s, b = call("GET", f"/api/sales/patients/{oid}/slots?date={slot_day}", admin)
+    offered = {d["id"] for d in (b.get("data") or {}).get("doctors", [])}
+    step("a test patient is offered only test doctors", s == 200 and offered and offered <= {str(d["id"]) for d in docs if test_doc(d)}, b)
+    own = {x["SlotId"] for x in call("GET", f"/api/schedule/available-slots?date={slot_day}", other)[1]["data"]}
+    real_times = {x["SlotId"] for d in docs if d["active"] and not test_doc(d)
+                  for x in call("GET", f"/api/schedule/slots/{d['id']}/{slot_day}")[1]["data"] if x["Status"] == "Available"}
+    step("and their own booking page has none of a real doctor's times", not (own & real_times), sorted(own & real_times)[:10])
 
     # ---------------------------------------------------------------- off the team: signed out at once
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"active": False})

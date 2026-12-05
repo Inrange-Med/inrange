@@ -159,7 +159,10 @@ export function buildReport(input: Input): RangeReport {
   const rows: Row[] = values.map((v) => {
     const m = BY_CODE.get(v.code);
     const [dl, dh] = m ? rangeOf(m, p.sex) : [null, null];
-    const low = v.low ?? (v.high == null ? dl : null), high = v.high ?? (v.low == null ? dh : null);
+    const high = v.high ?? (v.low == null ? dh : null);
+    // a lower limit of 0 with an upper one is "up to" (the lab prints HbA1c 0 to 5.6, SGPT 0 to 50, 4 Dec 2026): no
+    // lower bound for the words, the status or the bar, so a low value is never "close to the edge"
+    const from = v.low ?? (v.high == null ? dl : null), low = from === 0 && high != null ? null : from;
     return { code: v.code, name: m?.name ?? v.name, value: show(v.value, m?.dp ?? (Number.isInteger(v.value) ? 0 : 1)),
       unit: v.unit || m?.unit || "", ref: refWords(low, high), status: statusOf(v.value, low, high, m?.watch), ...bar(v.value, low, high) };
   });
@@ -255,7 +258,8 @@ export function buildReport(input: Input): RangeReport {
         problems.length ? `, and ${out.length === 1 ? "it points" : "they point"} to ${problems.length === 1 ? "one thing" : `${problems.length} things`} that can be improved` : ""}.`;
   const openOptions = fine("kidneys", "CREAT", "EGFR") && fine("thyroid", "TSH");
 
-  const plan = input.plan, doctor = input.doctor?.name ?? "your doctor";
+  // a patient with no consultation yet has no doctor: the lines then name none ("4 doctor reviews, one every month")
+  const plan = input.plan, doctor = input.doctor?.name ?? "your doctor", withDoctor = input.doctor ? ` with ${input.doctor.name}` : "";
   return {
     v: 1, madeOn: input.madeOn,
     patient: { ...p, first: firstName(p.name), bmi, bmiBand: bmiBand(bmi) },
@@ -271,7 +275,7 @@ export function buildReport(input: Input): RangeReport {
     plan: {
       name: plan.name, months: plan.months, priceRupees: plan.priceRupees, medicine: input.medicine,
       lines: [
-        plan.doctorConsults ? `${plan.doctorConsults} doctor ${plan.doctorConsults === 1 ? "review" : "reviews"} with ${doctor}, one every month` : `A doctor review every month with ${doctor}`,
+        plan.doctorConsults ? `${plan.doctorConsults} doctor ${plan.doctorConsults === 1 ? "review" : "reviews"}${withDoctor}, one every month` : `A doctor review every month${withDoctor}`,
         plan.coachCalls ? `Your health coach, with ${plan.coachCalls} ${plan.coachCalls === 1 ? "call" : "calls"} and check-ins every week` : "Your health coach, with check-ins every week",
         "Your coach is there any day for questions and side effects",
         "A food plan built around what is cooked in your home",
@@ -321,5 +325,22 @@ if (import.meta.main) {
   eq("men", statusOf(45, ...rangeOf(BY_CODE.get("HDL")!, "Male")), "IN");
   eq("names", [markerFor("LDL/HDL Ratio")?.code, markerFor("Non - HDL Cholesterol")?.code, markerFor("Cholesterol - Total")?.code, markerFor("Absolute Eosinophil Count")?.code, markerFor("SGPT/ALT")?.code], ["LDL_HDL", "NONHDL", "TC", undefined, "SGPT"]);
   eq("clean", cleanValues([{ code: "TG", value: "186" }, { code: "TG", value: 1 }, { name: "x", value: "abc" }, { name: "Uric acid", value: 5.1, high: 6 }]).length, 2);
+  // the first real lab report (4 Dec 2026): one-sided ranges sent as 0 to <high>, and a patient with no doctor yet
+  const lab = (code: string, value: number, low: number | null, high: number | null) => ({ code, name: "", value, unit: "", low, high });
+  const realInput: Input = {
+    patient: { name: "Ravi Kumar", age: 44, sex: "Male", heightCm: 172, weightKg: 92 },
+    values: [lab("HBA1C", 5.2, 0, 5.6), lab("TC", 210, 0, 200), lab("SGPT", 2, 0, 50), lab("BASO", 0.5, null, null), lab("HB", 14, 13, 17)],
+    plan: { name: "inrange 4 months", months: 4, priceRupees: 9999, doctorConsults: 4, coachCalls: 4 }, medicine: null,
+    doctor: null, counsellor: "Sahista", madeOn: "2026-12-04",
+  };
+  const real = buildReport(realInput);
+  const row = (code: string) => [...real.good, ...real.edge, ...real.out].find((x) => x.code === code)!;
+  eq("up to", ["HBA1C", "TC", "SGPT", "BASO"].map((c) => row(c).ref), ["up to 5.6", "up to 200", "up to 50", "up to 2"]);
+  eq("up to status", ["HBA1C", "TC", "SGPT", "BASO", "HB"].map((c) => row(c).status), ["IN", "HIGH", "IN", "IN", "IN"]);
+  eq("up to bar", [row("SGPT").from, row("HB").from > 0], [0, true]);
+  eq("no doctor", real.plan.lines.slice(0, 1), ["4 doctor reviews, one every month"]);
+  eq("no doctor words", real.plan.lines.filter((l) => /with your doctor|by your doctor,/.test(l)), []);
+  eq("one doctor", buildReport({ ...realInput, doctor: { name: "Dr. Rohan Verma", qualification: null, registration: null } }).plan.lines[0],
+    "4 doctor reviews with Dr. Rohan Verma, one every month");
   console.log("range report: ok");
 }

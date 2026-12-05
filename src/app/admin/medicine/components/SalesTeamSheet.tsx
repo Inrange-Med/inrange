@@ -8,6 +8,8 @@
   them back. A patient's salesperson and the seller of a plan are chosen from this list, in this order
   (PatientSheet). Each person's "meet your counsellor" card, sent to their patients (3 Dec 2026 call), is
   filled in on the same form: photo, title, years of experience, patients served, how they work, what they help with.
+  Two switches per person (5 Dec 2026): "Sees every lead" makes them a sales lead (every lead, and gives a lead to
+  someone else); "Real data only" hides the test accounts from their sign-in.
 */
 
 import { useState } from "react";
@@ -250,6 +252,48 @@ export default function SalesTeamSheet({
                       }
                     >
                       {p.newLeads ? "Gets new leads" : "No new leads"}
+                    </button>
+                  )}
+                  {p.active && (
+                    <button
+                      type="button"
+                      className={s.chip}
+                      role="switch"
+                      aria-checked={p.manager}
+                      data-on={p.manager || undefined}
+                      disabled={busy}
+                      onClick={() =>
+                        change(
+                          () =>
+                            updateSalesperson(p.id, { manager: !p.manager }),
+                          p.manager
+                            ? `${p.fullName} now sees only their own leads`
+                            : `${p.fullName} now sees every lead`,
+                        )
+                      }
+                    >
+                      Sees every lead
+                    </button>
+                  )}
+                  {p.canSignIn && (
+                    <button
+                      type="button"
+                      className={s.chip}
+                      role="switch"
+                      aria-checked={p.liveOnly}
+                      data-on={p.liveOnly || undefined}
+                      disabled={busy}
+                      onClick={() =>
+                        change(
+                          () =>
+                            updateSalesperson(p.id, { liveOnly: !p.liveOnly }),
+                          p.liveOnly
+                            ? `${p.fullName} sees test accounts again`
+                            : `${p.fullName} now sees real data only`,
+                        )
+                      }
+                    >
+                      Real data only
                     </button>
                   )}
                   {p.rank !== null && (

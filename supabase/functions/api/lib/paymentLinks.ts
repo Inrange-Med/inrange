@@ -34,11 +34,12 @@ const view = sql`
 export const linksFor = (patientId: number) => sql`
   select ${view} from payment_links l left join plans p on p.id = l.plan_id where l.patient_id = ${patientId} order by l.created_at desc limit 10`;
 
-/** Every link, newest first, with who it is for (admin's Payments view). */
-export const allLinks = () => sql`
+/** Every link, newest first, with who it is for (admin's Payments view). `only`: more conditions on u (the patient). */
+export const allLinks = (only = sql``) => sql`
   select ${view}, coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), u.full_name, 'Patient ' || u.id) as "patientName", u.mobile as "patientMobile"
   from payment_links l left join plans p on p.id = l.plan_id join users u on u.id = l.patient_id
   left join patient_profiles pp on pp.user_id = l.patient_id
+  where true ${only}
   order by (l.status = 'CREATED') desc, l.created_at desc limit 150`;
 
 /**
