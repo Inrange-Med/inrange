@@ -14,6 +14,7 @@ export default function PrivacyPage() {
           heading: "What we keep",
           body: [
             "Your mobile number, and the answers you give when you join: name, email, gender, age, height, weight, health conditions and what you have tried before.",
+            "If you leave your number on the free check, how you reached our website: the ad or website you came from, and the first page you opened. No cookie is used for this.",
             "The consents you give, with the date of each, and any you later withdraw.",
             "Weights you log, reports you upload and results from home blood tests.",
             "What your doctor writes after a consultation: notes, prescriptions and plan suggestions. Messages between you and your care team.",
@@ -31,6 +32,7 @@ export default function PrivacyPage() {
           heading: "Who sees it",
           body: [
             "You, and the doctor caring for you. Every time a doctor opens or changes your record, it is logged.",
+            "Your counsellor and the care team, who arrange your blood tests and consultations, see what they need for that, including your blood reports. When they open your record or a report, it is logged.",
             "When you book a home blood test, the partner lab receives what it needs to collect the sample: name, age, gender, mobile, email and address.",
             "When you pay, the payment provider receives the amount and your mobile number.",
             "On our public pages, never inside your account, Meta's advertising pixel records which pages you visit so we can measure our ads. It never receives your answers, health details or contact details.",

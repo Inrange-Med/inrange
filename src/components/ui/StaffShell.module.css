@@ -90,6 +90,19 @@
   color: var(--slate-700);
 }
 
+/* how many wait there (admin's Reviews): an ink chip at the row's end, so it is seen from any page */
+.waiting {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 .me {
   display: flex;
   align-items: center;

@@ -12,6 +12,7 @@
   3 Dec 2026 call ("give a filter for every part"): under the search, one dropdown per column (Nano plan, blood
   test, consultation, sales call), how many leads they leave, and one Clear. Leads the team put through without the
   Nano plan have their own tab. Filters and the tab stay in the address, so Back from a lead finds the list as it was.
+  4 Dec 2026 (ads starting): one more filter, where they came from, and the count says how many came from ads.
 */
 
 import { useDeferredValue, useState } from "react";
@@ -113,40 +114,52 @@ export default function LeadsBoard({
   );
   const late = all.filter((lead) => callDue(lead)?.late).length;
   const today = days.data?.[0];
+  // "Came from" offers the sources the leads carry, and keeps one chosen that the list no longer has
+  const sources = [
+    ...new Set([...all.map((lead) => lead.source), filters.source]),
+  ]
+    .filter(Boolean)
+    .sort()
+    .map((value) => ({ value, label: value }));
 
   return (
     <section className={surfaceStyles.panel} aria-label="Leads">
       {today && (
         <details className={p.days}>
           <summary className="num">
-            Today: {today.leads} new, {today.calls} calls, {today.links} links
-            sent, {today.payments} paid
+            Today: {today.leads} new ({today.fromAds} from ads), {today.calls}{" "}
+            calls, {today.links} links sent, {today.payments} paid
             {late > 0 && <strong> {late} not called in 30 minutes</strong>}
           </summary>
-          <table className={p.dayTable}>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col">New leads</th>
-                <th scope="col">Calls</th>
-                <th scope="col">Links sent</th>
-                <th scope="col">Payments</th>
-                <th scope="col">Received</th>
-              </tr>
-            </thead>
-            <tbody className="num">
-              {days.data!.map((d) => (
-                <tr key={d.day}>
-                  <td>{shortDate(d.day)}</td>
-                  <td>{d.leads}</td>
-                  <td>{d.calls}</td>
-                  <td>{d.links}</td>
-                  <td>{d.payments}</td>
-                  <td>{formatRupees(d.rupees)}</td>
+          {/* seven columns: on a phone the table scrolls inside its own box, never the page */}
+          <div className={p.tableWrap}>
+            <table className={p.dayTable}>
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th scope="col">New leads</th>
+                  <th scope="col">From ads</th>
+                  <th scope="col">Calls</th>
+                  <th scope="col">Links sent</th>
+                  <th scope="col">Payments</th>
+                  <th scope="col">Received</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="num">
+                {days.data!.map((d) => (
+                  <tr key={d.day}>
+                    <td>{shortDate(d.day)}</td>
+                    <td>{d.leads}</td>
+                    <td>{d.fromAds}</td>
+                    <td>{d.calls}</td>
+                    <td>{d.links}</td>
+                    <td>{d.payments}</td>
+                    <td>{formatRupees(d.rupees)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
       )}
       <div className={s.tabs}>
@@ -204,24 +217,28 @@ export default function LeadsBoard({
         )}
       </div>
       <div className={b.filters}>
-        {FILTERS.map((f) => (
-          <label key={f.key} className={b.filter}>
-            {f.label}
-            <select
-              className={s.input}
-              value={filters[f.key]}
-              data-set={Boolean(filters[f.key])}
-              onChange={(e) => put({ [f.key]: e.target.value })}
-            >
-              <option value="">Any</option>
-              {f.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
+        {FILTERS.map((f) => {
+          const options: readonly { value: string; label: string }[] =
+            f.key === "source" ? sources : f.options;
+          return (
+            <label key={f.key} className={b.filter}>
+              {f.label}
+              <select
+                className={s.input}
+                value={filters[f.key]}
+                data-set={Boolean(filters[f.key])}
+                onChange={(e) => put({ [f.key]: e.target.value })}
+              >
+                <option value="">Any</option>
+                {options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
       </div>
       {leads.data && (
         <p className={b.count}>

@@ -16,6 +16,7 @@
  */
 
 import { API_BASE_URL } from "@/config/env";
+import { readLeadSource } from "./leadSource";
 import type { ConditionAnswer, ConsentType, Gender } from "@/types/onboarding";
 import {
   AGE_MAX,
@@ -184,6 +185,8 @@ export function sendLead(answers: FreeCheckAnswers) {
       consent: true,
       firstStep: answers.firstStep ?? null,
       answers,
+      // where they first came from on this visit (leadSource.ts): ad tags and a host name, nothing about them
+      source: readLeadSource(),
     }),
   }).catch(() => undefined);
 }

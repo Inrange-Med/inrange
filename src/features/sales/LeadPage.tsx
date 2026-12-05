@@ -12,7 +12,10 @@
                  remark. Won is never chosen: a payment marks it
     Details      what the team's sheet tracks, all from the system
   Range report a link to the form that makes it (features/range-report), once their report is in
-  Never here: the prescription itself or the doctor's notes. Opening the page is logged.
+  4 Dec 2026: the consultation is booked by hand whatever stands open (the page says what does); the
+  Blood report panel lists their reports with the review in words and Open report (an admin approves or
+  declines right there), and books their home blood test once the Nano plan is paid; Sign-up says where
+  they came from. Never here: the prescription itself or the doctor's notes. Opening the page is logged.
 */
 
 import { useEffect, useState } from "react";
@@ -21,7 +24,9 @@ import DatePicker from "@/components/ui/DatePicker";
 import ErrorNotice from "@/components/ui/ErrorNotice";
 import LoadingSkeleton from "@/components/ui/LoadingSkeleton";
 import { useToast } from "@/components/ui/ToastProvider";
+import PatientLabSection from "@/features/lab-booking/PatientLab";
 import { when } from "@/features/medicine-queue/words";
+import BloodReports from "@/features/report-review/BloodReports";
 import { useApiResource } from "@/hooks/useApiResource";
 import {
   clockTime,
@@ -29,6 +34,7 @@ import {
   relativeDayName,
   shortDate,
   toApiDate,
+  weekdayShort,
 } from "@/lib/format/dateTime";
 import { formatRupees } from "@/lib/format/money";
 import { spacedMobile } from "@/lib/format/phone";
@@ -104,6 +110,17 @@ const CONSULT: Record<LeadDetail["consultations"][number]["status"], string> = {
 
 const planLabel = (plan: PlanOnSale) =>
   `${plan.months} months, ${formatRupees(plan.priceRupees)}`;
+
+/** Where the report stands while there is none: "Collection booked for Fri 4 Dec", "No report yet." */
+function reportWaiting(lead: LeadDetail["lead"]) {
+  if (lead.eligibilityStage === "SAMPLE_COLLECTED")
+    return "Sample collected. The report comes from the lab.";
+  if (lead.eligibilityStage === "LAB_SCHEDULED" && lead.labOn) {
+    const at = combineDateAndTime(lead.labOn, "12:00");
+    return `Collection booked for ${weekdayShort(at)} ${shortDate(at)}.`;
+  }
+  return "No report yet.";
+}
 
 /** The Nano plan (the first consultation and the blood tests): the payment link for a lead who has not paid. */
 function NanoPanel({
@@ -227,8 +244,9 @@ const bookingDays = () =>
 
 /**
  * The consultation: the one booked (with a way to change its time), or the booking itself. The salesperson
- * books what the patient could: the first one once the report is reviewed and the Nano plan is paid, and any
- * follow-up, with the patient's own doctor. Three choices, all from the system: doctor, day, time.
+ * books the first one whenever it suits the lead (4 Dec 2026), with what is still open (the review, the Nano
+ * plan) said above the times and never in the way, and any follow-up, with the patient's own doctor. Three
+ * choices, all from the system: doctor, day, time; then one button.
  */
 function ConsultPanel({
   data,
@@ -276,6 +294,11 @@ function ConsultPanel({
 
   const picker = (
     <div className={p.form}>
+      {!booked && can && can.notes.length > 0 && (
+        <p className={surfaceStyles.muted}>
+          {can.notes.join(" ")} You can still book it.
+        </p>
+      )}
       {!booked && can && can.doctors.length > 1 && (
         <label className={p.field}>
           Doctor
@@ -983,6 +1006,11 @@ export default function LeadPage({
   const at = ORDER.indexOf(lead.stage);
   const next = nextAction(lead);
   const sellers = (team.data ?? []).filter((x) => x.active);
+  // the Nano plan is paid and the collection is still to book, or booked and still to happen (to move it)
+  const bookTest =
+    lead.nanoPaid &&
+    !lead.planName &&
+    (lead.labCredit || lead.eligibilityStage === "LAB_SCHEDULED");
 
   return (
     <main className={surfaceStyles.page}>
@@ -1036,6 +1064,29 @@ export default function LeadPage({
               data={data}
               onChanged={reload}
             />
+          )}
+          {(lead.stage !== "NEW" || data.reports.length > 0) && (
+            <section className={surfaceStyles.panel} aria-labelledby="br-h">
+              <h2 id="br-h" className={surfaceStyles.h2}>
+                Blood report
+              </h2>
+              {/* paid, and the collection not booked (or booked, to move): the salesperson books it on the call */}
+              {bookTest && (
+                <PatientLabSection
+                  key={`lab-${lead.id}-${lead.eligibilityStage}`}
+                  patientId={lead.id}
+                  bookOnly
+                  onChanged={reload}
+                />
+              )}
+              <BloodReports
+                patientId={lead.id}
+                reports={data.reports}
+                admin={admin}
+                none={bookTest ? "No report yet." : reportWaiting(lead)}
+                onDecided={reload}
+              />
+            </section>
           )}
           <ConsultPanel
             key={`consult-${data.consultations[0]?.id ?? ""}-${data.consultations[0]?.startsAt ?? ""}`}
@@ -1211,6 +1262,13 @@ export default function LeadPage({
               <div>
                 <dt>Signed up</dt>
                 <dd className="num">{when(lead.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Came from</dt>
+                <dd>
+                  {lead.source}
+                  {lead.campaign ? `, campaign '${lead.campaign}'` : ""}
+                </dd>
               </div>
               <div>
                 <dt>Got as far as</dt>

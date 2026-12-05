@@ -22,7 +22,7 @@ never calls a service. Each `X.tsx` default-exports `X`; its styles sit beside i
 | `QuantityStepper.tsx` | A count with minus and plus (the doctor's pack count, the patient's cart). |
 | `Sheet.tsx` | Bottom sheet on a phone, centred panel on a laptop. |
 | `SlotPicker.tsx` | Week, day, time, confirm; days come from `@/lib/calendar/bookingWeeks` (India time). |
-| `StaffShell.tsx` | The workspace around a staff area (admin, sales, coach): rail, top bar, dock, toast. Lets in one role and sends anyone else to their own home. |
+| `StaffShell.tsx` | The workspace around a staff area (admin, sales, coach): rail, top bar, dock, toast. Lets in one role and sends anyone else to their own home. A section can carry `waiting`, a count beside its name (admin's Reviews). |
 | `ToastProvider.tsx` | The confirmation toast; pages call `useToast()`. |
 | `PilotLegalPage.tsx` | The pilot privacy, terms and grievance pages: title, pilot note and plain sections. |
 | `Wordmark.tsx` | The inrange wordmark (geometry in `wordmarkPaths.ts`; the landing page reuses it). |
