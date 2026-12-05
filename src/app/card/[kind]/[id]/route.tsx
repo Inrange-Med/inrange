@@ -359,9 +359,13 @@ export async function GET(
       ? await getPersonCard(kind, id)
       : null;
   if (!card) return new Response("Not found", { status: 404 });
-  // an https address, or a path on this site; anything else draws the initials
+  // a photo from our own staff-photos bucket, or a path on this site; anything else draws the initials (this
+  // server fetches the address, so it never follows one that an admin typed to somewhere else)
   const photo =
-    card.photoUrl && /^(https:\/\/|\/)/.test(card.photoUrl)
+    card.photoUrl &&
+    /^(https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/staff-photos\/|\/(?!\/))/.test(
+      card.photoUrl,
+    )
       ? new URL(card.photoUrl, request.url).toString()
       : null;
   const [regular, medium, bold] = await FONTS;

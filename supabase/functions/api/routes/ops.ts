@@ -67,6 +67,7 @@ import { onPlan as hasPlan, pendingPlan, startPlan } from "../lib/pharmacy.ts";
 import * as careTeam from "../lib/careTeam.ts";
 import { bookForPatient, checkSide, followUpFrom } from "../lib/booking.ts";
 import * as notices from "../lib/notices.ts";
+import { callBy } from "../lib/leads.ts";
 import { sendNow } from "../lib/notify.ts";
 import { endRoom, hmsLive, recordingLink } from "../integrations/hms.ts";
 import * as payLinks from "../lib/paymentLinks.ts";
@@ -512,11 +513,15 @@ async function salespersonOf(raw: unknown) {
 /** Gives the patient to a salesperson (`raw` null or "": to nobody), logged. Admin's patient sheet and the sales lead's lead page. */
 export async function giveToSalesperson(me: AuthUser, patientId: number, raw: unknown) {
   const s = await salespersonOf(raw);
-  await sql.begin(async (tx) => {
+  const messages = await sql.begin(async (tx) => {
+    const [was] = await tx`select salesperson_id from patient_profiles where user_id = ${patientId}`;
     await tx`insert into patient_profiles (user_id, salesperson, salesperson_id) values (${patientId}, ${s?.full_name ?? null}, ${s?.id ?? null})
              on conflict (user_id) do update set salesperson = excluded.salesperson, salesperson_id = excluded.salesperson_id`;
     await tx`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${me.id}, ${s ? `Salesperson set: ${s.full_name}` : "Salesperson removed"})`;
+    // the salesperson it is given to hears it on WhatsApp (lib/notices.ts leadAssigned); one it is taken from hears nothing
+    return s && was?.salesperson_id !== s.id ? await notices.within(tx, (sp) => notices.leadAssigned(sp, patientId, s.id, callBy(new Date()))) : [];
   });
+  await sendNow(messages);
   return s;
 }
 

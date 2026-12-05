@@ -34,6 +34,7 @@
 //   GET  /sales/consultations/:id/join          my link into a lead's video call (the salesperson joins after the doctor)
 //   GET  /sales/team                            the sales team, to give a lead to (an admin or a sales lead)
 //   PATCH /sales/patients/:patientId/salesperson  { salespersonId | null } gives the lead to them (an admin or a sales lead)
+//   GET  /sales/whatsapp, PUT { on }            my WhatsApp alerts for new leads (a recorded opt-in, off by default)
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
@@ -44,7 +45,7 @@ import { onPlan, startPlan } from "../lib/pharmacy.ts";
 import * as links from "../lib/paymentLinks.ts";
 import { callLink } from "../lib/callLinks.ts";
 import * as notices from "../lib/notices.ts";
-import { sendNow } from "../lib/notify.ts";
+import { sendNow, setWhatsAppAlerts, whatsappOptedIn } from "../lib/notify.ts";
 import { callBy, sourceLabel } from "../lib/leads.ts";
 import { CONDITIONS, EXPERIENCES, reportsOf } from "./patient.ts";
 import { bookableDate, prepareSlots } from "./care.ts";
@@ -601,4 +602,22 @@ salesRoutes.patch("/sales/patients/:patientId/salesperson", async (c) => {
   const p = await customer(x, intParam(c.req.param("patientId"), "lead"));
   const s = await giveToSalesperson(x.me, p.id, (await body<{ salespersonId?: unknown }>(c)).salespersonId);
   return ok(c, { salespersonId: s ? String(s.id) : null, salesperson: s?.full_name ?? null }, s ? `Given to ${s.full_name}` : "Salesperson removed");
+});
+
+// ---------- WhatsApp alerts (5 Dec 2026: the salesperson's own opt-in, like the doctor's) ----------
+
+/** A lead given to me, and a lead of mine not called by its time, each with a link to the lead. Never the lead's name. */
+salesRoutes.get("/sales/whatsapp", async (c) => {
+  const { me, s } = await seller(c);
+  if (!s) fail(403, "WhatsApp alerts are for the sales team.");
+  return ok(c, { on: await whatsappOptedIn(me.id), mobile: me.mobile });
+});
+
+salesRoutes.put("/sales/whatsapp", async (c) => {
+  const { me, s } = await seller(c);
+  if (!s) fail(403, "WhatsApp alerts are for the sales team.");
+  const b = await body<{ on?: unknown }>(c);
+  if (typeof b.on !== "boolean") fail(400, "Turn WhatsApp alerts on or off.");
+  await setWhatsAppAlerts(me.id, b.on as boolean, "sales-2026-12");
+  return ok(c, { on: b.on }, b.on ? "WhatsApp alerts on" : "WhatsApp alerts off");
 });

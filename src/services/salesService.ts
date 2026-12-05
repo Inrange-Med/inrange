@@ -14,6 +14,8 @@
  *   GET  /api/sales/consultations/:id/join           -> { url }: my link into a lead's video call
  *   GET  /api/sales/team                             the sales team, to give a lead to (an admin or a sales lead)
  *   PATCH /api/sales/patients/:id/salesperson        { salespersonId | null } gives the lead to them (an admin or a sales lead)
+ *   GET  /api/sales/whatsapp                         -> { on, mobile }: my WhatsApp alerts for new leads
+ *   PUT  /api/sales/whatsapp                         { on } turns them on (a recorded opt-in) or off
  */
 
 import { apiRequest, listFrom, type ApiEnvelope } from "@/lib/http/apiClient";
@@ -182,4 +184,14 @@ export async function setLeadSalesperson(
     method: "PATCH",
     body: { salespersonId },
   });
+}
+
+/** Whether my WhatsApp alerts for new leads are on. */
+export async function getSalesWhatsApp(): Promise<boolean> {
+  return (await apiRequest<ApiEnvelope<{ on: boolean }>>("/api/sales/whatsapp"))
+    .data!.on;
+}
+
+export async function setSalesWhatsApp(on: boolean): Promise<void> {
+  await apiRequest("/api/sales/whatsapp", { method: "PUT", body: { on } });
 }

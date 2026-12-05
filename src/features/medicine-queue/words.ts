@@ -122,6 +122,8 @@ export const MESSAGE_WORDS: Record<string, string> = {
   DR_PATIENT_WAITING: "Doctor: patient waiting",
   DR_NOTE_TO_SIGN: "Doctor: note to sign",
   DR_PATIENT_MESSAGE: "Doctor: patient wrote",
+  TEAM_NEW_LEAD: "Sales: new lead",
+  TEAM_LEAD_LATE: "Sales: lead not called",
   REPLY: "Reply",
 };
 

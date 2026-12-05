@@ -3,7 +3,8 @@
 import { sql } from "./db.ts";
 import { isTestMobile } from "./env.ts";
 import { nextWorking } from "./hours.ts";
-import { leadGuide } from "./notices.ts";
+import { leadAssigned, leadGuide } from "./notices.ts";
+import { sendNow } from "./notify.ts";
 
 export const CALL_WITHIN_MIN = 30;
 
@@ -22,10 +23,12 @@ export async function assignNewLead(userId: number, mobile: string) {
         select 1 from subscriptions b where b.user_id = p.user_id and b.status = 'Active' and b.ends_at > now())), s.rank, s.id`;
   const to = team.find((s) => isTestMobile(String(s.mobile ?? "")) === test);
   if (!to) return;
-  await sql`insert into patient_profiles (user_id, salesperson, salesperson_id) values (${userId}, ${to.full_name}, ${to.id})
+  const [given] = await sql`insert into patient_profiles (user_id, salesperson, salesperson_id) values (${userId}, ${to.full_name}, ${to.id})
             on conflict (user_id) do update set salesperson = excluded.salesperson, salesperson_id = excluded.salesperson_id
-            where patient_profiles.salesperson_id is null`;
+            where patient_profiles.salesperson_id is null returning user_id`;
   await sql`insert into audit_log (patient_id, action) values (${userId}, ${`New lead, given to ${to.full_name}`})`;
+  // the salesperson hears it on WhatsApp if they turned alerts on, and again if it is not called in time (5 Dec 2026)
+  if (given) await leadAssigned(sql, userId, to.id, callBy(new Date())).then(sendNow).catch((e) => console.error("lead alert", (e as Error).message));
 }
 
 const str = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);

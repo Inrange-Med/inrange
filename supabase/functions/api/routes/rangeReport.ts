@@ -8,7 +8,7 @@
 //   POST /sales/patients/:patientId/range-report/read   { reportId } the values off one report: from the lab
 //                                                       itself when it was our booking, else read from the file
 //   POST /sales/patients/:patientId/range-report        { age, heightCm, weightKg, values, planId, medicine }
-//                                                       makes one -> { id }; corrected details are saved
+//                                                       makes one -> { id }; the figures stay with the report
 //   POST /sales/range-reports/:id/send                  shares it with the patient (app, and WhatsApp)
 //   GET  /range-reports/mine                            the patient's own latest shared report, or null
 //   GET  /range-reports/:id                             the report: its salesperson (or a sales lead), an admin,
@@ -134,14 +134,14 @@ rangeReportRoutes.post("/sales/patients/:patientId/range-report", async (c) => {
     patient: { name: p.name, age, sex: (me.gender ?? null) as Sex, heightCm, weightKg },
     values, plan: plan as never, medicine, doctor: doctor as never, counsellor: me.counsellor ?? null, madeOn: todayIST(),
   });
-  const changed = [me.age !== age ? "age" : "", Number(me.heightCm) !== heightCm ? "height" : "", Number(me.weightKg) !== weightKg ? "weight" : ""].filter(Boolean);
+  // The figures confirmed on the call stay with this report (input). They are never written to the patient's profile:
+  // the doctor reads age, height and weight from there, prescribes from the BMI and prints it on the prescription,
+  // so only the patient or the doctor changes them. A difference is logged with both values for the doctor to see.
+  const differs = [me.age !== age ? `age ${me.age ?? "none"} to ${age}` : "", Number(me.heightCm) !== heightCm ? `height ${me.heightCm ?? "none"} to ${heightCm} cm` : "",
+    Number(me.weightKg) !== weightKg ? `weight ${me.weightKg ?? "none"} to ${weightKg} kg` : ""].filter(Boolean);
   const [row] = await sql.begin(async (tx) => {
-    if (changed.length) {
-      // what the patient typed at sign-up was wrong and they confirmed the right figure on the call
-      await tx`update patient_profiles set age_years = ${age}, age_recorded_at = case when age_years is distinct from ${age} then now() else age_recorded_at end,
-        height_cm = ${heightCm}, weight_kg = ${weightKg}, updated_at = now() where user_id = ${patientId}`;
-      await tx`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${x.me.id}, ${`Corrected ${changed.join(", ")} for the range report`})`;
-    }
+    if (differs.length)
+      await tx`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${x.me.id}, ${`Range report made with figures the patient gave on the call: ${differs.join(", ")}. The profile was not changed.`})`;
     await tx`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${x.me.id}, 'Made a range report')`;
     return tx`insert into range_reports (patient_id, made_by, input, data)
       values (${patientId}, ${x.me.id}, ${sql.json({ age, heightCm, weightKg, values, planId: plan.id, medicine } as never)}, ${sql.json(data as never)})
@@ -176,7 +176,7 @@ rangeReportRoutes.get("/range-reports/:id", async (c) => {
       (select s.user_id from patient_profiles pp join salespeople s on s.id = pp.salesperson_id and s.active where pp.user_id = r.patient_id) as seller,
       exists (select 1 from salespeople s where s.user_id = ${me.id} and s.active and s.manager) as lead
     from range_reports r join users u on u.id = r.patient_id where r.id::text = ${String(c.req.param("id")).slice(0, 40)}
-      ${liveOnly(me, "u.mobile")}`;
+      and u.deleted_at is null ${liveOnly(me, "u.mobile")}`;
   if (!r) return missing();
   // its salesperson, or a sales lead (who reaches every lead)
   const staff = me.role === "ADMIN" || (me.role === "SALES" && (r.seller === me.id || r.lead))

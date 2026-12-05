@@ -18,7 +18,8 @@ sample ("Range Report.pdf", 2 Dec 2026) is the design.
 ## How one is made
 
 1. **Check their details.** Age, height and weight as typed at sign-up; the salesperson confirms them on the
-   call and corrects what is wrong (the correction is saved to the profile and logged). BMI works itself out.
+   call and corrects what is wrong. The corrected figures stay with the report and are logged with the old ones;
+   the patient's profile is not changed (the doctor prescribes from it). BMI works itself out.
 2. **Blood test values.** "Fill in from the report" fills the table: for a home test booked through us, the
    lab's own values and reference ranges (Redcliffe `get-digital-report`); for any other report, Claude
    reads the PDF or photo (needs `ANTHROPIC_API_KEY`). Without either the values are typed. In every case

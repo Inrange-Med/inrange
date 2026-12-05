@@ -50,6 +50,9 @@ accountRoutes.post("/patient/account/delete", async (c) => {
     await tx`delete from weight_logs where user_id = ${me.id}`;
     await tx`delete from progress_photos where patient_id = ${me.id}`;
     await tx`delete from lead_captures where user_id = ${me.id}`;
+    // their range reports are part of the kept record, without the name (the page then shows nobody's)
+    await tx`update range_reports set data = jsonb_set(jsonb_set(data, '{patient,name}', '"Deleted account"'), '{patient,first}', '"you"')
+             where patient_id = ${me.id}`;
     await tx`update patient_profiles set first_name = null, last_name = null, reminders = '{}', updated_at = now()
              where user_id = ${me.id}`;
     const [row] = await tx<{ deleted_at: string }[]>`
