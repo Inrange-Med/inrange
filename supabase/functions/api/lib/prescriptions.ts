@@ -19,6 +19,7 @@ import { closeTasks, openTask, startMedicineFlow } from "./medicineFlow.ts";
 import { deliver } from "./notify.ts";
 import { daysOf, displayName, packsFor, withForm } from "./medicineSearch.ts";
 import { workingDue } from "./hours.ts";
+import { env as settings } from "./env.ts";
 
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>;
@@ -236,7 +237,7 @@ export async function renderRx(doctor: Doctor, patientId: number, rx: Row, signe
     practice: {
       name: "inrange, by Novaxis Lifesciences Pvt Ltd",
       address: `Registered office: ${env("PRACTICE_ADDRESS") || "to be confirmed"}`,
-      supportPhone: `Support: ${env("SUPPORT_PHONE") || "phone number to be confirmed"}`,
+      supportPhone: `Support: ${settings.supportPhone}`,
     },
     doctor: {
       name: d?.full_name ?? doctor.name, qualification: d?.qualification ?? "",

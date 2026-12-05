@@ -64,7 +64,7 @@ the secret it answers 503 and nothing runs. `job_runs` records each run.
 | `APP_JWT_SECRET` | set | Signs sign-in tokens (14 days). Changing it signs everyone out. |
 | `PRACTICE_ADDRESS` | placeholder | The registered office, printed on prescriptions (CONFIRM first). Each doctor's practice address and contact are `doctors.practice_address` and `doctors.contact`. |
 | `PHARMACY_LICENCE` | placeholder | The pharmacy's drug licence numbers (Forms 20, 21), printed on prescriptions (CONFIRM first). |
-| `SUPPORT_PHONE` | placeholder | The support number on prescriptions (header and the grievance line); there is no care@ inbox. |
+| `SUPPORT_PHONE` | `83020 72281` | The number on prescriptions, printed as written: the header's Support line, "Questions about your medicine? Call 83020 72281." at the foot of every page, and the grievance line. The head counsellor's for now (client, 5 Dec 2026); there is no care@ inbox. |
 | `ESIGN_METHOD` | placeholder | How prescriptions are signed ("Aadhaar eSign" or "DSC"), printed beside "Digitally signed". |
 
 ## Doctors
