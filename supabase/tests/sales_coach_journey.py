@@ -23,7 +23,10 @@ the test people behind; remove them when the pilot is cleaned.
                 sees no 98000 patient in the leads, the reviews or the sales team, and a test patient by id is not
                 found; a sales lead sees every lead and gives one to another salesperson, a plain salesperson cannot;
                 a test patient is offered only the test doctors' times. Each flag is switched back and the lead
-                given back; the removed admin keeps a sign-in that reaches nothing.
+                given back; the removed admin keeps a sign-in that reaches nothing. Off the dashboards: admin hides
+                the test patient (a salesperson cannot); their salesperson's list, admin's lead list, the lead and
+                the sheet by id no longer have them, the hidden list does, the patient still signs in; brought back,
+                they are listed with no salesperson and given back to theirs.
   4 Dec 2026    the salesperson books a first consultation before the review and before payment, told what is
                 open; the lead's page lists the report and its salesperson opens the file, another cannot; admin
                 sees it with the review; the salesperson reaches the blood test booking of their own lead only,
@@ -656,6 +659,32 @@ def main():
     real_times = {x["SlotId"] for d in docs if d["active"] and not test_doc(d)
                   for x in call("GET", f"/api/schedule/slots/{d['id']}/{slot_day}")[1]["data"] if x["Status"] == "Available"}
     step("and their own booking page has none of a real doctor's times", not (own & real_times), sorted(own & real_times)[:10])
+    # off the dashboards: a team member who signed up to try the product leaves every staff screen, and comes back
+    owner = sheet()["patient"]["salespersonId"]
+    s, b = call("POST", f"/api/admin/patients/{pid}/hide", seller)
+    step("a salesperson cannot take anyone off the dashboards", s == 403, b)
+    s, b = call("POST", f"/api/admin/patients/{pid}/hide", admin)
+    step("admin takes the test patient off the dashboards", s == 200, b)
+    s, b = call("GET", "/api/sales/patients", seller)
+    step("their salesperson's list no longer has them", s == 200 and not any(x["id"] == str(pid) for x in b["data"]), b)
+    s, b = call("GET", f"/api/sales/patients?q={PATIENT}", admin)
+    step("nor admin's lead list", s == 200 and not any(x["id"] == str(pid) for x in b["data"]), b)
+    s, b = call("GET", f"/api/sales/patients/{pid}", admin)
+    step("the lead by id is not found", s == 404, b)
+    s, b = call("GET", f"/api/admin/medicine/patients/{pid}", admin)
+    step("nor the patient's sheet", s == 404, b)
+    s, b = call("GET", "/api/admin/hidden", admin)
+    step("admin's list of hidden people has them, with when", s == 200 and any(x["id"] == str(pid) and x["mobile"] == PATIENT and x["hiddenAt"]
+                                                                              for x in b["data"]), b)
+    s, b = call("GET", "/api/auth/me", patient)
+    step("the patient still uses their own app", s == 200, b)
+    s, b = call("DELETE", f"/api/admin/patients/{pid}/hide", admin)
+    step("admin brings them back", s == 200 and not any(x["id"] == str(pid) for x in call("GET", "/api/admin/hidden", admin)[1]["data"]), b)
+    s, b = call("GET", f"/api/sales/patients?q={PATIENT}", admin)
+    step("they are on admin's lead list again, with no salesperson", s == 200 and any(x["id"] == str(pid) and x["salespersonId"] is None
+                                                                                      for x in b["data"]), b)
+    s, b = call("PATCH", f"/api/admin/medicine/patients/{pid}/salesperson", admin, {"salespersonId": owner})
+    step("and go back to their salesperson", s == 200 and sheet()["patient"]["salespersonId"] == owner, b)
 
     # ---------------------------------------------------------------- off the team: signed out at once
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"active": False})

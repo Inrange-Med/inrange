@@ -16,9 +16,11 @@
   Blood report panel lists their reports with the review in words and Open report (an admin approves or
   declines right there), and books their home blood test once the Nano plan is paid; Sign-up says where
   they came from. Never here: the prescription itself or the doctor's notes. Opening the page is logged.
+  5 Dec 2026: an admin can take a team member who signed up to try the product off the dashboards (Team brings back).
 */
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import BackLink from "@/components/ui/BackLink";
 import DatePicker from "@/components/ui/DatePicker";
 import ErrorNotice from "@/components/ui/ErrorNotice";
@@ -26,6 +28,7 @@ import LoadingSkeleton from "@/components/ui/LoadingSkeleton";
 import { useToast } from "@/components/ui/ToastProvider";
 import PatientLabSection from "@/features/lab-booking/PatientLab";
 import { when } from "@/features/medicine-queue/words";
+import TakeOffDashboards from "@/features/off-dashboards/TakeOffDashboards";
 import BloodReports from "@/features/report-review/BloodReports";
 import { useApiResource } from "@/hooks/useApiResource";
 import {
@@ -959,6 +962,7 @@ export default function LeadPage({
   admin?: boolean;
 }) {
   const toast = useToast();
+  const router = useRouter();
   const detail = useApiResource(`lead-${leadId}`, () => getLead(leadId));
   const plans = useApiResource("plans-on-sale", listPlansOnSale);
   // an admin, or a sales lead on /sales, gives the lead to someone on the sales team
@@ -1338,6 +1342,18 @@ export default function LeadPage({
                   </li>
                 ))}
               </ol>
+            </section>
+          )}
+
+          {admin && (
+            <section className={surfaceStyles.panel} aria-labelledby="off-h">
+              <h2 id="off-h" className={surfaceStyles.h2}>
+                Off the dashboards
+              </h2>
+              <TakeOffDashboards
+                patientId={lead.id}
+                onDone={() => router.push(back.href)}
+              />
             </section>
           )}
         </div>

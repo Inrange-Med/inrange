@@ -7,6 +7,9 @@
 //                                             every report on their record, for the lead's page and the patient's sheet
 //   POST  /admin/reviews/:patientId           { decision: "APPROVED" | "NOT_APPROVED", note? }
 //   POST  /admin/lab-bookings/:id/simulate    { event: SAMPLE_COLLECTED | REPORT_READY } dry runs only (labSimulation)
+//   POST  /admin/patients/:id/hide            takes the patient off the dashboards, and off their salesperson
+//   DELETE /admin/patients/:id/hide           brings them back (to nobody's list: a salesperson is given again by hand)
+//   GET   /admin/hidden                       the people off the dashboards: name, mobile, when, by whom
 //   GET   /admin/doctors                      every doctor, with their mobile, status and hours
 //   POST  /admin/doctors                      { mobile, fullName, specialization, qualification, registrationNo,
 //                                               council?, experience?, languages?, about?, consultationFeeRupees?,
@@ -22,7 +25,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
-import { type AuthUser, liveOnly, livePatient, requireDesk, requireUser } from "../lib/auth.ts";
+import { type AuthUser, liveOnly, livePatient, noTests, requireDesk, requireUser } from "../lib/auth.ts";
 import { setEligibility } from "../lib/eligibility.ts";
 import { downloadFile, signedUrl, uploadFile } from "../lib/storage.ts";
 import { MIME, sniff } from "../lib/fileCheck.ts";
@@ -192,6 +195,54 @@ adminRoutes.post("/admin/reviews/:patientId", async (c) => {
   });
   await sendNow(messages);
   return ok(c, null, decision === "APPROVED" ? "Approved" : "Marked not approved");
+});
+
+// ---------- off the dashboards (5 Dec 2026) ----------
+// Team members signed up as patients with their own numbers to try the product, and showed up as real leads on
+// every staff screen. Taken off the dashboards, nobody on the team sees them anywhere (lib/auth.ts); they stay a
+// patient and still sign in. These routes name the patient `:id`, never `:patientId`: requireUser answers 404 for
+// a hidden :patientId, and bringing someone back has to reach them.
+
+/** A patient this admin may see but for the mark (real data only still hides a test patient). */
+async function markable(me: AuthUser, id: number) {
+  const [p] = await sql`select u.id, coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), u.full_name, 'This patient') as name
+    from users u left join patient_profiles pp on pp.user_id = u.id
+    where u.id = ${id} and u.role = 'PATIENT' ${noTests(me, "u.mobile")}`;
+  return (p ?? fail(404, "That patient was not found.")) as { id: number; name: string };
+}
+
+adminRoutes.post("/admin/patients/:id/hide", async (c) => {
+  const me = await requireAdmin(c);
+  const p = await markable(me, intParam(c.req.param("id"), "patient"));
+  await sql.begin(async (tx) => {
+    const [u] = await tx`update users set hidden_at = now(), hidden_by = ${me.id} where id = ${p.id} and hidden_at is null returning id`;
+    if (!u) return; // off already
+    // nothing about them stays on a salesperson's list
+    const [was] = await tx`select salesperson from patient_profiles where user_id = ${p.id}`;
+    await tx`update patient_profiles set salesperson_id = null, salesperson = null where user_id = ${p.id}`;
+    await tx`insert into audit_log (patient_id, actor_id, action)
+             values (${p.id}, ${me.id}, ${`Taken off the dashboards${was?.salesperson ? `, and off ${was.salesperson}'s leads` : ""}`})`;
+  });
+  return ok(c, null, `${p.name} is off the dashboards. They can still sign in.`);
+});
+
+adminRoutes.delete("/admin/patients/:id/hide", async (c) => {
+  const me = await requireAdmin(c);
+  const p = await markable(me, intParam(c.req.param("id"), "patient"));
+  await sql`with u as (update users set hidden_at = null, hidden_by = null where id = ${p.id} and hidden_at is not null returning id)
+            insert into audit_log (patient_id, actor_id, action) select id, ${me.id}, 'Back on the dashboards' from u`;
+  return ok(c, null, `${p.name} is back on the dashboards, with no salesperson.`);
+});
+
+adminRoutes.get("/admin/hidden", async (c) => {
+  const me = await requireAdmin(c);
+  const rows = await sql`
+    select u.id, u.mobile, u.hidden_at, hb.full_name as hidden_by,
+      coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), u.full_name) as name
+    from users u left join patient_profiles pp on pp.user_id = u.id left join users hb on hb.id = u.hidden_by
+    where u.role = 'PATIENT' and u.hidden_at is not null ${noTests(me, "u.mobile")}
+    order by u.hidden_at desc`;
+  return ok(c, rows.map((r) => ({ id: String(r.id), name: r.name ?? null, mobile: r.mobile, hiddenAt: ist(r.hidden_at), hiddenBy: r.hidden_by ?? null })));
 });
 
 // ---------- doctors ----------

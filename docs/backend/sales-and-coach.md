@@ -221,9 +221,10 @@ to confirm).
 
 ## Access (5 Dec 2026)
 
-Migration `20261205000100_access.sql` (`users.live_only`, `salespeople.manager`, both off). Code: `lib/auth.ts`
-(the rule), `lib/booking.ts` (`sameSide`), `routes/ops.ts` (admins, the sales team sheet), `routes/sales.ts`.
-Deployed check: the steps marked "5 Dec 2026" in `supabase/tests/sales_coach_journey.py`.
+Migrations `20261205000100_access.sql` (`users.live_only`, `salespeople.manager`, both off) and
+`20261205000400_hidden.sql` (`users.hidden_at`, `users.hidden_by`, empty). Code: `lib/auth.ts` (the rules),
+`lib/booking.ts` (`sameSide`), `routes/ops.ts` (admins, the sales team sheet), `routes/sales.ts`, `routes/admin.ts`
+(off the dashboards). Deployed check: the steps marked "5 Dec 2026" in `supabase/tests/sales_coach_journey.py`.
 
 ### Real data only
 - A staff member with `users.live_only` on sees no test account: a test number is one in `TEST_MOBILES` (exact
@@ -233,12 +234,36 @@ Deployed check: the steps marked "5 Dec 2026" in `supabase/tests/sales_coach_jou
   coaches, operations team, admins, doctors). A salesperson with no sign-in and no real patient counts as test data
   (the names typed in for test runs, many with no number).
 - One rule, `testNumber` in `lib/auth.ts`, applied with `liveOnly(me, mobileColumn)`, `livePatient(me, patientIdColumn)`
-  and `liveSellers(me, salespeopleAlias)`. A test patient asked for by id answers the same 404 as one that does not
-  exist: `requireUser` checks every `:patientId` route and `?patientId=`, and the routes that name a consultation,
+  and `liveSellers(me, salespeopleAlias)` (the first two also leave out anyone off the dashboards, below). A test
+  patient asked for by id answers the same 404 as one that does not exist: `requireUser` checks every `:patientId`
+  route and `?patientId=`, and the routes that name a consultation,
   task, message, payment link, range report or file check their row. Not checked: the pharmacy's order actions and
   the blood test booking actions by their own id (changes, reached only from pages that already hide the patient).
 - Set for an admin on the Team page (Admins, "Real data only"), for a salesperson on the sales team sheet. It counts
   from their next request.
+
+### Off the dashboards
+The founder (5 Dec 2026): team members signed up as patients with their real numbers to try the product (the head of
+sales, the founder, placeholder numbers) and showed up as real leads and patients on every staff screen.
+- An admin takes a patient off the dashboards: "Take off the dashboards" on the patient's sheet and on the lead's page
+  (asks once more: "They stay a patient and can still sign in. Nobody on the team will see them."). Every staff
+  member (admins, the sales lead, salespeople, coaches, the operations team, with or without real data only) then
+  sees them nowhere: every list, count and lookup that applies real data only, and their id answers the same 404 as a
+  missing patient. Hiding also takes them off their salesperson (`patient_profiles.salesperson_id` and `salesperson`
+  set to null), so a waiting alert about them is not sent.
+- Not affected: doctors (their lists and the patient's page), the patient's own app and sign-in, auto-assign of new
+  leads (a new sign-up is never hidden).
+- How: `liveOnly(me, mobileColumn)`, `livePatient(me, patientIdColumn)`, `hidden(me, patientId)` and the
+  `:patientId` check in `requireUser` add the rule for staff roles, reaching the person's `users` row by a subquery on
+  the column they already take (`users.mobile` is unique). `noTests(me, col)` is real data only alone. `liveSellers`
+  is unchanged: only patients are hidden.
+- Routes (admin only, each change a row in `audit_log` on the patient): `POST /api/admin/patients/:id/hide`,
+  `DELETE /api/admin/patients/:id/hide` (brings them back, to no salesperson; give one on their sheet), `GET
+  /api/admin/hidden` (`[{ id, name, mobile, hiddenAt, hiddenBy }]`, newest first). The routes name the patient `:id`
+  so the `:patientId` check does not answer 404 for someone already hidden. With real data only an admin cannot hide
+  or list a test patient. The Team page lists them under "Off the dashboards" with "Bring back".
+- To hide someone by id from a terminal: `curl -X POST -H "Authorization: Bearer <admin token>"
+  https://<ref>.supabase.co/functions/v1/api/admin/patients/<id>/hide`.
 
 ### Real patients and test doctors never meet
 A real patient is offered and booked only with doctors whose number is not a test number, a test patient only with

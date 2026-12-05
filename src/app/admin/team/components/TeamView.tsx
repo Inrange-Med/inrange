@@ -9,13 +9,15 @@
     Operations team   the blood test, consultations and pharmacy desks; each signs in to Operations and does
                       their desks' work
     Admins            everything; "Real data only" hides the test accounts from one of them
-  Doctors are on their own page. One number is one person and one kind of sign-in.
+  Then "Off the dashboards": team members who signed up to try the product, hidden from every staff screen, with
+  Bring back. Doctors are on their own page. One number is one person and one kind of sign-in.
 */
 
 import PageHead from "@/components/ui/PageHead";
 import CoachesSheet from "@/app/admin/medicine/components/CoachesSheet";
 import SalesTeamSheet from "@/app/admin/medicine/components/SalesTeamSheet";
 import AdminsPanel from "./AdminsPanel";
+import HiddenPanel from "./HiddenPanel";
 import OpsTeamPanel from "./OpsTeamPanel";
 import adminStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 import s from "@/components/ui/styles/StaffPanels.module.css";
@@ -33,6 +35,7 @@ export default function TeamView() {
         <CoachesSheet inline />
         <OpsTeamPanel />
         <AdminsPanel />
+        <HiddenPanel />
       </div>
     </main>
   );

@@ -5,6 +5,9 @@
  *   GET   /api/admin/patients/:id/review   one patient's review (as on Reviews, or null) and every report on their record
  *   POST  /api/admin/reviews/:patientId    { decision, note? }: note required for NOT_APPROVED, shown to the patient
  *   POST  /api/admin/lab-bookings/:id/simulate  dry runs only { event: SAMPLE_COLLECTED | REPORT_READY }
+ *   POST  /api/admin/patients/:id/hide     takes the patient off the dashboards (and off their salesperson)
+ *   DELETE /api/admin/patients/:id/hide    brings them back, to no salesperson
+ *   GET   /api/admin/hidden                the people off the dashboards, newest first
  *   GET   /api/admin/doctors               every doctor, active first
  *   POST  /api/admin/doctors               a new doctor -> the doctor (409 with a message if the number is taken)
  *   PATCH /api/admin/doctors/:id           any field but the mobile, and { active } -> the doctor
@@ -23,6 +26,7 @@ import {
 import type {
   AdminDoctor,
   DoctorChanges,
+  HiddenPatient,
   NewDoctor,
   PatientReview,
   ReviewDecision,
@@ -78,6 +82,28 @@ export async function decideReview(
     method: "POST",
     body: { decision, note },
   });
+}
+
+/** Takes a patient off every staff screen; they stay a patient and still sign in. Returns the server's words. */
+export async function hidePatient(patientId: string): Promise<string> {
+  const body = await apiRequest<{ message?: string }>(
+    `/api/admin/patients/${patientId}/hide`,
+    { method: "POST" },
+  );
+  return body?.message ?? "Taken off the dashboards";
+}
+
+/** Brings someone back onto the dashboards. Returns the server's words. */
+export async function bringBackPatient(patientId: string): Promise<string> {
+  const body = await apiRequest<{ message?: string }>(
+    `/api/admin/patients/${patientId}/hide`,
+    { method: "DELETE" },
+  );
+  return body?.message ?? "Back on the dashboards";
+}
+
+export async function listHiddenPatients(): Promise<HiddenPatient[]> {
+  return listFrom<HiddenPatient>(await apiRequest("/api/admin/hidden"));
 }
 
 export async function listDoctors(): Promise<AdminDoctor[]> {
