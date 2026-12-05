@@ -1,9 +1,10 @@
 // The WhatsApp notices outside the medicine flow: consultations (to the patient and to the doctor, with the
 // link that opens the video room), the counsellor's introduction, blood tests, the medical team's review, the
-// range report, a doctor's next steps, chat, failed payments and the guide for a new lead. Each one queues inside
-// the caller's transaction when there is one and returns the message ids; the caller passes them to sendNow() once
-// it has committed. Reminders are queued ahead with their send time and re-checked before they go
-// (lib/notify.ts), so a moved or cancelled consultation never gets the old reminder. docs/backend/whatsapp.md.
+// range report, a doctor's next steps, chat, failed payments, the guide for a new lead and the salesperson's alerts
+// about their leads. Each one queues inside the caller's transaction when there is one and returns the message ids;
+// the caller passes them to sendNow() once it has committed. Reminders are queued ahead with their send time and
+// re-checked before they go (lib/notify.ts), so a moved or cancelled consultation never gets the old reminder.
+// docs/backend/whatsapp.md.
 import type { TransactionSql } from "postgres";
 import { sql } from "./db.ts";
 import { env } from "./env.ts";
@@ -218,6 +219,30 @@ export async function leadGuide(userId: number): Promise<Id[]> {
     patientId: userId, kind: "RANGE_GUIDE", values: [await firstName(sql, userId)], header: env.appUrl + RANGE_ASSESSMENT_PDF,
     dedupeKey: `guide:${userId}`, sendAfter: new Date(Date.now() + 30 * MIN),
   })];
+}
+
+/** "Mon, 7 Dec, 10:30 am" for an instant, in India time. */
+const spokenAt = (d: Date) => {
+  const w = new Date(d.getTime() + 5.5 * HOUR).toISOString();
+  return spokenSlot(w.slice(0, 10), w.slice(11, 16));
+};
+
+/**
+ * A lead was given to a salesperson (5 Dec 2026: by itself at sign-up, or by hand; never when it is taken away): they
+ * hear it at once with the time it is to be called by (`due`, lib/leads.ts callBy), and again at that time if no call
+ * has been noted since (lib/notify.ts drops it then if it was called or paid, moved to someone else, or they left the
+ * team). Only for a salesperson who turned on WhatsApp alerts on the sales panel; never the lead's name.
+ */
+export async function leadAssigned(tx: Tx, leadId: number, salespersonId: number, due: Date): Promise<Id[]> {
+  const [s] = await tx`select user_id from salespeople where id = ${salespersonId} and user_id is not null`;
+  if (!s) return [];
+  const base = { patientId: s.user_id, values: [spokenAt(due)], links: [String(leadId)] };
+  // keyed by the minute it was given: the same call twice queues nothing more, a lead given again later is new
+  const key = `lead:${leadId}:s${salespersonId}:${new Date().toISOString().slice(0, 16)}`;
+  return [
+    await queueMessage(tx, { ...base, kind: "TEAM_NEW_LEAD", dedupeKey: `${key}:new` }),
+    await queueMessage(tx, { ...base, kind: "TEAM_LEAD_LATE", dedupeKey: `${key}:late`, sendAfter: due }),
+  ];
 }
 
 /** A plan started from a paid payment link: the patient hears the money arrived and what happens next. */

@@ -73,6 +73,8 @@ const CONSULT = "/consultation/";
 /** the doctor's consultation page (doctor portal v2): reports, the prescription, and Join, which opens the call in a new tab */
 const DR_CONSULT = "/doctor-dashboard/consultations/";
 const RX = "/patient-dashboard/prescriptions";
+/** a lead's page on the sales panel */
+const SALES_LEAD = "/sales/leads/";
 const HOUR = 3600;
 
 export const TEMPLATES = {
@@ -358,6 +360,23 @@ export const TEMPLATES = {
     examples: [],
     buttons: [{ kind: "URL", label: "Read the message", path: "/doctor-dashboard/messages?p=", dynamic: true }],
   },
+
+  // ---------------------------------------------------------------- the salesperson's alerts (5 Dec 2026; no lead names or health details)
+  // a lead given to them (by itself at sign-up, or by hand), with the time it is to be called by (lib/leads.ts callBy)
+  TEAM_NEW_LEAD: {
+    name: "team_new_lead",
+    body: "You have a new lead to call by {{1}}. Open it from the link below.",
+    examples: ["Mon, 7 Dec, 10:30 am"],
+    buttons: [{ kind: "URL", label: "Open the lead", path: SALES_LEAD, dynamic: true }],
+  },
+  // queued with the one above for that time; dropped if a call was noted since, or the lead paid, moved or they left the team
+  TEAM_LEAD_LATE: {
+    name: "team_lead_late",
+    body: "A lead of yours was due a call by {{1}} and has not been called yet. Open it from the link below.",
+    examples: ["Mon, 7 Dec, 10:30 am"],
+    buttons: [{ kind: "URL", label: "Open the lead", path: SALES_LEAD, dynamic: true }],
+    daytime: true,
+  },
 } satisfies Record<string, Template>;
 
 export type MessageKind = keyof typeof TEMPLATES;
@@ -456,6 +475,10 @@ if (import.meta.main) {
   // the brochure is the only promotion; everything else stays utility
   const marketing = (Object.values(TEMPLATES) as Template[]).filter((t) => t.category === "MARKETING").map((t) => t.name);
   assert(marketing.join() === "range_assessment_guide", `marketing templates: ${marketing.join()}`);
+  // the doctor's and the sales team's alerts never name or greet anyone: no patient's name reaches staff on WhatsApp
+  for (const [kind, t] of Object.entries(TEMPLATES) as [string, Template][])
+    if (/^(DR|TEAM)_/.test(kind)) assert(!/^Hi\b/.test(t.body), `${kind}: greets someone by name`);
+  assert(JSON.stringify(templateDefinition(TEMPLATES.TEAM_LEAD_LATE, "https://inrangemed.com")).includes("https://inrangemed.com/sales/leads/{{1}}"), "a lead's page");
   for (const [k, line] of Object.entries(ACKS)) assert(!banned.test(line) && !/[—–]/.test(line), `ack ${k}`);
   assert(fill("{{1}} and {{2}}", ["a", "b"]) === "a and b", "fill");
   const def = templateDefinition(TEMPLATES.RX_READY, "https://inrangemed.com");

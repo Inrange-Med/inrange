@@ -135,7 +135,7 @@ is what the team's sheet tracks: contact, BMI, what was paid, blood test and rep
 doctor with Join, whether a prescription was sent and whether it has a GLP-1 medicine, the condition written on it, the
 last medicine order, the plan, the coach. Never a report, a lab value, the prescription or the doctor's notes.
 - After a call (1 Dec 2026 call, the team's sheet): status `FOLLOW_UP` (needs a day), `NO_RESPONSE`, `HOLD` or `LOST` (needs a reason: `NOT_INTERESTED`, `MONEY`, `LATER`, `OTHER`), and a remark (`lead_updates`). A lead's `status` is the last one marked, or `WON` once a payment comes in after it. No status: not called.
-- New sign-ups go by themselves to a salesperson with `new_leads` on (Team, "Gets new leads"), fewest open leads first; test numbers only to test salespeople (`lib/leads.ts`). A lead not called and not paid carries `callBy`: 30 minutes of working time after sign-up. No email is sent when it passes: the list shows "Late" and the count on top.
+- New sign-ups go by themselves to a salesperson with `new_leads` on (Team, "Gets new leads"), fewest open leads first; test numbers only to test salespeople (`lib/leads.ts`). A lead not called and not paid carries `callBy`: 30 minutes of working time after sign-up. When it passes the list shows "Late" and the count on top; a salesperson who turned on WhatsApp alerts also hears about it (5 Dec 2026, below).
 - A number is a lead the moment it is given: the free check's details step posts to `POST /api/leads` (public; name, email, mobile, consent, the answers) before any code. The answers are kept in `lead_captures`, never on the profile (the number is not proven yet); the sales list reads the profile first, then the capture. Each lead says `verified`, `onboardingStep`, `onboardingDone`, age, gender, height, weight, BMI, conditions, what they tried, and the first step they chose.
 - The Nano plan is the first consultation with the blood tests (the cheapest `care_packages` row with lab tests). `nanoPaid`, `nanoPaidAt`, a waiting link (`nanoLinkAt`) and the collection day (`labOn`) are on every lead. `POST /sales/patients/:id/nano-link` makes its payment link (`payment_links.purpose = 'CARE_PACKAGE'`); paid, the patient holds the blood test credit exactly as when they pay in the app.
 - The salesperson books consultations for their own leads (1 Dec 2026): `GET /sales/patients/:id/slots?date=&doctorId=` says whether one can be booked (`why` when not), with which doctors (the care team's, or any while there is none) and the day's free times; `POST /sales/patients/:id/consultations { slotId }` books it; `POST /sales/consultations/:id/move { slotId }` changes the time with the same doctor. The rules are the patient's own: a first consultation needs the report reviewed and the Nano plan paid; one consultation waits at a time. Cancelling stays with admin.
@@ -217,3 +217,30 @@ Join screen's "Record this call" starts ticked (`GET /api/patient/profile` `reco
 for that call, and `?record=1|0` on the join is what counts. A pre-ticked box is a weak consent under the DPDP Act
 2023, which asks for a clear affirmative action, so the per-call yes on the Join screen is the one relied on (counsel
 to confirm).
+
+## 5 Dec 2026: WhatsApp alerts to the salesperson
+
+The head of sales asked on the client's calls for the salesperson to be alerted about new leads and about leads
+going late. An email was discussed; the company has no mailbox and WhatsApp is being connected, so it is WhatsApp,
+in the doctor's pattern (Hours > WhatsApp alerts). Code: `lib/notices.ts` (`leadAssigned`), `lib/notify.ts` (the
+re-check), `lib/leads.ts` (`assignNewLead`), `routes/ops.ts` (the salesperson set by hand), `routes/sales.ts`
+(`/sales/whatsapp`), `src/app/sales/components/WhatsAppAlertsSwitch.tsx`. No migration. Templates and rules:
+[whatsapp.md](whatsapp.md).
+
+- **The switch.** "WhatsApp alerts for new leads", one line under the head of the sales panel, on or off.
+  `GET /api/sales/whatsapp` answers `{ on, mobile }`, `PUT { on }` records or revokes the salesperson's own
+  `WHATSAPP` consent (`sales-2026-12`). Off by default. An admin opening the panel sees no switch (the API answers
+  403). Without it every alert is still recorded in Messages, as "Not opted in to WhatsApp".
+- **A new lead** (`team_new_lead`): when a lead is given to a salesperson, by itself at sign-up or by hand on the
+  lead's page (admin or the consultations desk, only when the salesperson changes), they hear "You have a new lead
+  to call by Mon, 7 Dec, 10:30 am", with "Open the lead" to `/sales/leads/<id>`. The time is 30 minutes of working
+  time from when it was given (`callBy`). Nothing for a lead taken away; there is no way to move many at once. A
+  salesperson set along with something else (a payment link, the sales form, a consultation booked with them) gets
+  no alert.
+- **A lead going late** (`team_lead_late`): queued with the first for that time, in daytime, once per lead given:
+  "A lead of yours was due a call by ... and has not been called yet." Checked again just before it goes: a call
+  note written since it was given, anything paid, the lead given to someone else or taken away, or the salesperson
+  off the team, and it is skipped with the reason.
+- The list's own "Late" still counts from sign-up; for a lead given by hand later the alert counts from when it was
+  given.
+- Admin's Medicine > Messages names them "Sales: new lead" and "Sales: lead not called".

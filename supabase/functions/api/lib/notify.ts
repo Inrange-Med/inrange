@@ -1,4 +1,4 @@
-// Messages on WhatsApp, to patients and to doctors: queued with a key that makes every trigger idempotent,
+// Messages on WhatsApp, to patients, doctors and salespeople: queued with a key that makes every trigger idempotent,
 // claimed by one sender at a time, checked again right before they go (still opted in? still true?), sent
 // through integrations/whatsapp.ts, retried with backoff when Meta says it may work later, and recorded
 // whatever happens (patient_messages; patient_id is whoever the message is for). docs/backend/whatsapp.md.
@@ -12,7 +12,7 @@ import * as wa from "../integrations/whatsapp.ts";
 type Tx = TransactionSql | typeof sql;
 
 export type QueueInput = {
-  /** who the message is for: a patient, or a doctor for the doctor's notices */
+  /** who the message is for: a patient, a doctor for the doctor's notices, a salesperson's user for theirs */
   patientId: number;
   kind: MessageKind;
   /** fills the template's {{n}}, in order */
@@ -59,6 +59,25 @@ export async function queueMessage(tx: Tx, m: QueueInput): Promise<number | null
 export async function whatsappOptedIn(userId: number): Promise<boolean> {
   const [row] = await sql`select 1 from consents where user_id = ${userId} and consent_type = 'WHATSAPP' and revoked_at is null limit 1`;
   return Boolean(row);
+}
+
+/** A staff member's own WhatsApp alerts switch (a doctor's, a salesperson's): records the opt-in, or revokes it. */
+export async function setWhatsAppAlerts(userId: number, on: boolean, version: string) {
+  await sql.begin(async (tx) => {
+    if (on) {
+      const [active] = await tx`select 1 from consents where user_id = ${userId} and consent_type = 'WHATSAPP' and revoked_at is null`;
+      if (!active) await tx`insert into consents (user_id, consent_type, version) values (${userId}, 'WHATSAPP', ${version})`;
+    } else await tx`update consents set revoked_at = now() where user_id = ${userId} and consent_type = 'WHATSAPP' and revoked_at is null`;
+  });
+}
+
+/** Whether someone has paid anything: a payment (the Nano plan, a blood test, a plan), a credit the team recorded, or a plan. */
+async function paidAnything(userId: number): Promise<boolean> {
+  const [p] = await sql`
+    select exists (select 1 from payment_orders where user_id = ${userId} and status = 'PAID')
+      or exists (select 1 from eligibility where user_id = ${userId} and (lab_credit or consultation_paid))
+      or exists (select 1 from subscriptions where user_id = ${userId} and status = 'Active') as paid`;
+  return Boolean(p.paid);
 }
 
 const CART_KINDS = ["CHECK_IN", "CARE_LINK", "SUPPLY_LOW"];
@@ -121,11 +140,23 @@ async function staleReason(m: Record<string, any>): Promise<string | null> {
   if (m.kind === "RANGE_GUIDE") {
     // the brochure is for a lead who has not paid: any payment (the Nano plan, a blood test, a plan), a credit or a plan drops it
     if (m.role !== "PATIENT") return "Not a lead";
-    const [p] = await sql`
-      select exists (select 1 from payment_orders where user_id = ${m.patient_id} and status = 'PAID')
-        or exists (select 1 from eligibility where user_id = ${m.patient_id} and (lab_credit or consultation_paid))
-        or exists (select 1 from subscriptions where user_id = ${m.patient_id} and status = 'Active') as paid`;
-    if (p.paid) return "Paid already";
+    if (await paidAnything(m.patient_id)) return "Paid already";
+  }
+  if (m.kind === "TEAM_NEW_LEAD" || m.kind === "TEAM_LEAD_LATE") {
+    // a salesperson's alert about a lead (the link's id): still theirs, and they are still on the team
+    const lead = Number(m.vars?.links?.[0]) || 0;
+    const [s] = await sql`
+      select s.active, exists (select 1 from patient_profiles p join users u on u.id = p.user_id and u.deleted_at is null
+        where p.user_id = ${lead} and p.salesperson_id = s.id) as theirs
+      from salespeople s where s.user_id = ${m.patient_id}`;
+    if (!s?.active) return "Off the sales team";
+    if (!s.theirs) return "The lead is no longer theirs";
+    // late: no call noted since it was given to them (when this was queued), and nothing paid
+    if (m.kind === "TEAM_LEAD_LATE") {
+      const [called] = await sql`select 1 from lead_updates where patient_id = ${lead} and created_at >= ${m.created_at} limit 1`;
+      if (called) return "Called already";
+      if (await paidAnything(lead)) return "Paid already";
+    }
   }
   return null;
 }

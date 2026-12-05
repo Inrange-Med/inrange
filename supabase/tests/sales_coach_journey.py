@@ -19,6 +19,8 @@ the test people behind; remove them when the pilot is cleaned.
   prescription  one month at most, plan or not
   3 Dec 2026    open times are 20 minutes and never overlap; a follow-up opens 25 days after the last consultation:
                 the salesperson is told the day in words and refused earlier, an admin may still book earlier
+  5 Dec 2026    the salesperson's WhatsApp alerts: off by default; on, a lead given to them queues TEAM_NEW_LEAD (and
+                TEAM_LEAD_LATE for the time to call by); off, the row says not opted in; a lead taken away says nothing
 """
 import json, os, sys, time, urllib.request, urllib.error
 from datetime import date, datetime, timedelta, timezone
@@ -87,9 +89,9 @@ def main():
     sid, sid2 = (next(p["id"] for p in team if p["fullName"] == names[m]) for m in (SELLER, SELLER2))
     s, b = call("POST", "/api/admin/salespeople", admin, {"fullName": f"Test Clash {RUN}", "mobile": PATIENT})
     step("a patient's number cannot become a salesperson's sign-in", s == 409, b)
-    seller, _, role = sign_in(SELLER)
+    seller, seller_id, role = sign_in(SELLER)
     step("the salesperson's role is SALES", role == "SALES", role)
-    seller2, _, _ = sign_in(SELLER2)
+    seller2, seller2_id, _ = sign_in(SELLER2)
     s, b = call("GET", "/api/sales/me", seller)
     step("the sales panel opens: no customers yet", s == 200 and b["data"]["patients"] == 0 and b["data"]["name"] == names[SELLER], b)
 
@@ -177,8 +179,26 @@ def main():
     # ---------------------------------------------------------------- a customer is assigned
     s, b = call("GET", f"/api/sales/patients/{pid}", seller)
     step("a salesperson cannot open a patient who is not theirs", s == 404, b)
+    # 5 Dec 2026: the salesperson's WhatsApp alerts, off until they turn them on
+    s, b = call("GET", "/api/sales/whatsapp", seller)
+    step("the salesperson's WhatsApp alerts start off", s == 200 and b["data"]["on"] is False and b["data"]["mobile"] == SELLER, b)
+    s, b = call("PUT", "/api/sales/whatsapp", seller, {"on": True})
+    step("the salesperson turns them on", s == 200 and call("GET", "/api/sales/whatsapp", seller)[1]["data"]["on"] is True, b)
+    s, b = call("PUT", "/api/sales/whatsapp", admin, {"on": True})
+    step("an admin has no sales alerts to turn on", s == 403, b)
     s, b = call("PATCH", f"/api/admin/medicine/patients/{pid}/salesperson", admin, {"salespersonId": sid})
     step("admin assigns the patient to the salesperson", s == 200, b)
+    alerts = lambda who: [m for m in call("GET", "/api/admin/medicine/messages", admin)[1]["data"] if m["patientId"] == str(who)]
+    got = alerts(seller_id)
+    step("the salesperson is told on WhatsApp (test mode: recorded as sent), and the late alert waits for the time to call by",
+         any(m["kind"] == "TEAM_NEW_LEAD" and (m["status"] == "SENT" or m["skipReason"] == "Test account: not sent") for m in got)
+         and any(m["kind"] == "TEAM_LEAD_LATE" and m["status"] == "QUEUED" and m["sendAfter"] > datetime.now(IST).isoformat() for m in got), got)
+    s, b = call("PATCH", f"/api/admin/medicine/patients/{oid}/salesperson", admin, {"salespersonId": sid2})
+    got = alerts(seller2_id)
+    step("a salesperson who has not turned them on is sent nothing, and the row says why", s == 200
+         and any(m["kind"] == "TEAM_NEW_LEAD" and m["status"] == "SKIPPED" and m["skipReason"] == "Not opted in to WhatsApp" for m in got), got)
+    call("PATCH", f"/api/admin/medicine/patients/{oid}/salesperson", admin, {"salespersonId": None})
+    step("a lead taken away says nothing", len(alerts(seller2_id)) == len(got), alerts(seller2_id))
     s, b = call("GET", "/api/sales/patients", seller)
     step("the salesperson sees their customer, and only them", s == 200 and [p["id"] for p in b["data"]] == [str(pid)], b)
     s, b = call("GET", f"/api/sales/patients/{pid}", seller)
