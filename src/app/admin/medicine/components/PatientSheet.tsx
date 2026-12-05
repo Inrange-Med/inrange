@@ -10,7 +10,8 @@
   the coach's remarks for the doctor, every prescription with who sent it, the doses, and "History": one
   timeline (messages and the patient's replies, order steps, tasks) newest first, folded until opened.
   While WhatsApp is in test mode an admin can play the patient's reply on a message, exactly as a tap on the
-  phone would act. Opening it is logged (audit_log).
+  phone would act. Opening it is logged (audit_log). At the foot an admin can take a team member who signed up to try
+  the product off the dashboards (5 Dec 2026).
   The plan is sold, not prescribed (20 Nov 2026): the salesperson tells admin, admin puts the patient on
   it here, and the patient pays for it in the app (with any medicines waiting, in one payment).
 */
@@ -59,6 +60,7 @@ import PatientLabSection from "@/features/lab-booking/PatientLab";
 import BloodReports from "@/features/report-review/BloodReports";
 import PlanSale from "./PlanSale";
 import PaymentLinks from "@/features/payment-links/PaymentLinks";
+import TakeOffDashboards from "@/features/off-dashboards/TakeOffDashboards";
 import formStyles from "@/components/ui/styles/FormControls.module.css";
 import adminStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 import s from "@/components/ui/styles/StaffPanels.module.css";
@@ -736,6 +738,18 @@ export default function PatientSheet({
               onPlayed={refresh}
             />
           </details>
+          {isAdmin && (
+            <section className={s.section} aria-label="Off the dashboards">
+              <TakeOffDashboards
+                key={`off-${data.patient.id}`}
+                patientId={data.patient.id}
+                onDone={() => {
+                  onClose();
+                  onChanged();
+                }}
+              />
+            </section>
+          )}
           <p className={formStyles.hint}>Opening this record is logged.</p>
         </div>
       )}

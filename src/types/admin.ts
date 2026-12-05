@@ -99,6 +99,15 @@ export type PatientReview = {
   reports: MedicalReport[];
 };
 
+/** Someone an admin took off the dashboards (a team member who signed up to try the product). `name`: null before onboarding. */
+export type HiddenPatient = {
+  id: string;
+  name: string | null;
+  mobile: string;
+  hiddenAt: string;
+  hiddenBy: string | null;
+};
+
 /**
  * The profile fields an admin may change (everything but the mobile): the client's doctor onboarding form (3 Dec
  * 2026 call). Email, home address and signature are the team's only, never shown to patients; the photo is drawn on
