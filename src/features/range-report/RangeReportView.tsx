@@ -231,6 +231,31 @@ const CONTENTS: [string, string][] = [
   ["How we get you there", "your programme, and your next steps"],
 ];
 
+/** The last word: what happens next, and the mark. On the plan's sheet, or its own when a medicine pack fills that one. */
+function NextSteps({ n, report }: { n: number; report: RangeReport }) {
+  return (
+    <>
+      <Head n={n} tag="next steps" dark="" soft="" />
+      <ol className={`${r.card} ${r.next}`}>
+        <li>
+          Tell {report.counsellor ?? "your counsellor"} you&apos;d like to
+          start, on WhatsApp
+        </li>
+        <li>
+          {report.doctor?.name ?? "Your doctor"} finalises your plan, and a
+          prescription only if it&apos;s right for you
+        </li>
+        <li>Your coach calls to set up your food plan and first week</li>
+        <li>Your first check-in, at the end of week one</li>
+      </ol>
+      <div className={r.top}>
+        <Wordmark height={30} />
+        <p className={r.strong}>get in range now.</p>
+      </div>
+    </>
+  );
+}
+
 /** The report as its sheets, in the sample's order. A sheet with nothing to say is left out. */
 function sheets(report: RangeReport): ReactNode[] {
   const { patient, counts, doctor } = report;
@@ -251,7 +276,9 @@ function sheets(report: RangeReport): ReactNode[] {
     <>
       <div className={r.top}>
         <Wordmark height={30} />
-        <p className={r.plate}>range report · {shortDate(report.madeOn)}</p>
+        <p className={r.plate}>
+          range report · {shortDate(report.madeOn)} {report.madeOn.slice(0, 4)}
+        </p>
       </div>
       <p className={r.for}>for {first}.</p>
       <h1>
@@ -842,25 +869,10 @@ function sheets(report: RangeReport): ReactNode[] {
         )}
         {report.plan.also && <p className={r.also}>{report.plan.also}</p>}
       </div>
-      <Head n={next()} tag="next steps" dark="" soft="" />
-      <ol className={`${r.card} ${r.next}`}>
-        <li>
-          Tell {report.counsellor ?? "your counsellor"} you&apos;d like to
-          start, on WhatsApp
-        </li>
-        <li>
-          {doctor?.name ?? "Your doctor"} finalises your plan, and a
-          prescription only if it&apos;s right for you
-        </li>
-        <li>Your coach calls to set up your food plan and first week</li>
-        <li>Your first check-in, at the end of week one</li>
-      </ol>
-      <div className={r.top}>
-        <Wordmark height={30} />
-        <p className={r.strong}>get in range now.</p>
-      </div>
+      {!medicine && <NextSteps n={next()} report={report} />}
     </>,
   );
+  if (medicine) out.push(<NextSteps n={next()} report={report} />);
   return out;
 }
 

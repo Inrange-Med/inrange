@@ -414,7 +414,7 @@
 }
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.2fr) 110px 96px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.05fr) 150px 96px;
   align-items: center;
   gap: 14px;
   padding: 11px 0;
@@ -440,6 +440,7 @@
 }
 .value {
   justify-self: end;
+  white-space: nowrap;
   font-size: 15px;
   font-weight: 600;
 }
@@ -700,8 +701,8 @@
 /* ---------- the plan ---------- */
 .planCard {
   display: grid;
-  gap: 8px;
-  padding: 30px 28px 26px;
+  gap: 7px;
+  padding: 26px 28px 22px;
   border-radius: 20px;
   background: #141514;
   color: #f4f5f2;
@@ -799,7 +800,7 @@
 }
 .planCard li {
   position: relative;
-  padding: 12px 0 12px 30px;
+  padding: 10px 0 10px 30px;
   border-top: 1px solid rgb(255 255 255 / 0.13);
   font-size: 15px;
   line-height: 1.4;
@@ -808,7 +809,7 @@
   content: "";
   position: absolute;
   left: 3px;
-  top: 16px;
+  top: 14px;
   width: 11px;
   height: 6px;
   rotate: -45deg;
@@ -830,7 +831,7 @@
 }
 .next li {
   position: relative;
-  padding: 16px 0 16px 42px;
+  padding: 13px 0 13px 42px;
   border-top: 1px solid var(--hair);
   font-size: 15px;
   counter-increment: step;
@@ -842,7 +843,7 @@
   content: counter(step);
   position: absolute;
   left: 0;
-  top: 12px;
+  top: 9px;
   display: grid;
   place-items: center;
   width: 26px;
