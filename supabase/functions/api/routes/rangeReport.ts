@@ -56,11 +56,14 @@ const SCHEDULES: [brand: string, strengths: number[]][] = [
  * pack's discount (medicine_discounts: 13%, or 14% from 6 months). Nothing here is a cost or a margin.
  */
 async function medicinePacks(planMonths: number) {
-  const [pens, discounts] = await Promise.all([
-    sql`select brand, (substring(strength from '[0-9.]+'))::float as mg, strength, round(mrp_paise / 100.0)::int as mrp
-        from medicines where active and brand in ${sql(SCHEDULES.map(([brand]) => brand))}`,
-    sql`select min_months, percent::float as percent from medicine_discounts order by min_months desc`,
-  ]);
+  // one query after the other, and before the route's own batch: this ran inside a Promise.all at first and the
+  // request never answered on the deployed function (5 Dec 2026), so it stays plain
+  const brands = SCHEDULES.map(([brand]) => brand);
+  const pens = (await sql`select brand, strength, mrp_paise from medicines where active`)
+    .filter((p) => brands.includes(p.brand))
+    .map((p) => ({ brand: p.brand as string, strength: p.strength as string, mg: parseFloat(p.strength), mrp: Math.round(Number(p.mrp_paise) / 100) }));
+  const discounts = (await sql`select min_months, percent from medicine_discounts order by min_months desc`)
+    .map((d) => ({ min_months: Number(d.min_months), percent: Number(d.percent) }));
   const packs = [];
   for (const [brand, steps] of SCHEDULES)
     for (const months of [3, 6].filter((m) => m <= planMonths)) {
@@ -82,8 +85,9 @@ rangeReportRoutes.get("/sales/patients/:patientId/range-report", async (c) => {
   const x = await seller(c);
   const patientId = intParam(c.req.param("patientId"), "lead");
   const p = await customer(x, patientId);
-  const [me, doctor, medicines, planRows, reports, [last]] = await Promise.all([
-    profile(patientId), doctorOf(patientId), medicinePacks(12), plans(),
+  const medicines = await medicinePacks(12);
+  const [me, doctor, planRows, reports, [last]] = await Promise.all([
+    profile(patientId), doctorOf(patientId), plans(),
     sql`select id::text as id, coalesce(title, file_name, 'Report') as title, source,
         to_char(uploaded_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as "addedOn"
       from reports where user_id = ${patientId} and file_path is not null order by uploaded_at desc limit 6`,
