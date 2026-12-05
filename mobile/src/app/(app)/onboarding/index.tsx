@@ -168,7 +168,7 @@ function OnboardingScreens({ status, config, prefilled }: { status: OnboardingSt
   const exit = phase !== "sent" ? <Button kind="quiet" full={false} label="Save and exit" onPress={progress.saveAndExit} accessibilityHint="Your answers so far are saved" /> : undefined;
   const head = (
     <View style={{ gap: space.md }}>
-      <Steps label="Profile" steps={CHAPTERS.map((c) => ({ label: c.name }))} current={phase === "sent" ? CHAPTERS.length : chapterIndex} />
+      <Steps label="Profile" caption={false} steps={CHAPTERS.map((c) => ({ label: c.name }))} current={phase === "sent" ? CHAPTERS.length : chapterIndex} />
       {phase !== "sent" ? <ChapterPill n={chapterIndex + 1} name={chapter.name} /> : null}
     </View>
   );

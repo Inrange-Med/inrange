@@ -165,7 +165,7 @@ function DosesCard({ doses, now, onChanged }: { doses: Doses; now: number; onCha
       {said ? <Text variant="small" accessibilityLiveRegion="polite">{said}</Text> : null}
       <View>
         {live.map((s, i) => (
-          <Row key={s.id} title={s.medicine} detail={s.paused ? "Reminders paused" : rhythm(s)} value="Change" last={i === live.length - 1} onPress={() => setEditing(s)} />
+          <Row key={s.id} title={s.medicine} detail={s.paused ? "Reminders paused" : rhythm(s)} value="Change time" last={i === live.length - 1} onPress={() => setEditing(s)} />
         ))}
       </View>
       {recent.length > 0 ? (

@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { Text } from "./Text";
@@ -36,12 +36,17 @@ export function Screen({
   onBack?: () => void;
 }) {
   const [refreshing, setRefreshing] = useState(false);
-  const canGoBack = !!onBack || (back && router.canGoBack());
+  const [footerHeight, setFooterHeight] = useState(0);
+  // opened straight from a link (nothing underneath), Back goes Home: iPhones have no system back button,
+  // so a screen without one is a dead end (found in design review on the booking and delete screens)
+  const hasHistory = router.canGoBack();
+  const canGoBack = !!onBack || back;
+  const goBack = onBack ?? (() => (hasHistory ? router.back() : router.replace("/")));
   const head = (
     <View style={styles.head}>
       <View style={styles.bar}>
         {canGoBack ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={onBack ?? (() => router.back())} style={styles.back}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={goBack} style={styles.back}>
             <Svg width={11} height={18} viewBox="0 0 11 18">
               <Path d="M9.5 1.5L2 9l7.5 7.5" stroke={color.ink} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             </Svg>
@@ -78,17 +83,31 @@ export function Screen({
           on the emulator, 4 Dec 2026) */}
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         {scroll ? (
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
+          // the field being typed in scrolls clear of the footer button as well as the keyboard (the Email field
+          // sat under "continue" in onboarding, found in design review)
+          <KeyboardAwareScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={refresh}
+            bottomOffset={footerHeight + space.lg}
+          >
             {head}
             {children}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         ) : (
           <View style={[styles.content, styles.fill]}>
             {head}
             {children}
           </View>
         )}
-        {footer ? <SafeAreaView edges={["bottom"]} style={styles.footer}>{footer}</SafeAreaView> : <SafeAreaView edges={["bottom"]} />}
+        {footer ? (
+          <SafeAreaView edges={["bottom"]} style={styles.footer} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
+            {/* clear of the gesture bar and the iPhone home indicator, not touching them */}
+            <View style={styles.footerInner}>{footer}</View>
+          </SafeAreaView>
+        ) : (
+          <SafeAreaView edges={["bottom"]} />
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -102,4 +121,5 @@ const styles = StyleSheet.create({
   bar: { minHeight: TAP, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   back: { width: TAP, height: TAP, marginLeft: -12, alignItems: "center", justifyContent: "center" },
   footer: { paddingHorizontal: space.xl, paddingTop: space.md, backgroundColor: color.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hair },
+  footerInner: { paddingBottom: space.md },
 });

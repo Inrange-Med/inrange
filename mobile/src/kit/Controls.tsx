@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { RoundButton } from "./Choice";
 import { Text } from "./Text";
@@ -82,8 +82,11 @@ export function SwitchRow({
         value={value}
         disabled={off}
         onValueChange={onChange}
-        trackColor={{ true: color.ink, false: color.hair2 }}
-        thumbColor={color.paper}
+        // on is green (the iOS and Material convention); off on Android is Material 3's look, a dark thumb on a
+        // light track, because a white thumb on a pale track vanished on the white card (design review). iOS
+        // keeps its own off look: the white thumb carries a shadow there
+        trackColor={{ true: color.green, false: color.hair2 }}
+        thumbColor={Platform.OS === "android" ? (value ? color.paper : color.headSoft) : color.paper}
         ios_backgroundColor={color.hair2}
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden

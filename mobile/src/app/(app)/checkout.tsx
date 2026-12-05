@@ -54,7 +54,7 @@ const PURPOSE_WORDS: Record<PaymentPurpose, { title: string; sub: string | null;
   MEDICINE_ORDER: {
     title: "Pay for your medicines",
     sub: null,
-    paid: "Your order is with our pharmacy. Care shows the delivery as it moves.",
+    paid: "Your order is with our pharmacy. Home shows the delivery as it moves.",
   },
 };
 

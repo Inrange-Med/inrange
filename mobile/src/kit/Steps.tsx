@@ -8,44 +8,40 @@ const SPOKEN = { done: "done", now: "now", later: "to come" } as const;
 
 /**
  * A status, step by step (the web's StatusTracker and Care StepLine): done steps a solid ink bar, the
- * one happening now a thicker green bar, the rest hairlines, each with its name (and date) under it.
+ * one happening now a thicker green bar, the rest hairlines, and ONE line under them naming where things
+ * stand ("Step 2 of 5: Collector assigned"). Five labels under five bars had to shrink to fit a phone
+ * ("Collector assigned" at about 6 sp, found in design review), so only the current one is written out.
  * Screen readers hear the whole line once: "Blood test status: Booked, done. Collector assigned, now..."
+ * `caption={false}` where the screen already names the step (onboarding's chapter pill).
  */
-export function Steps({ steps, current, label }: { steps: Step[]; current: number; label: string }) {
+export function Steps({ steps, current, label, caption = true }: { steps: Step[]; current: number; label: string; caption?: boolean }) {
   const stateOf = (i: number) => (i < current ? "done" : i === current ? "now" : "later");
   const spoken = steps.map((step, i) => `${step.label}${step.when ? ` ${step.when}` : ""}, ${SPOKEN[stateOf(i)]}`).join(". ");
+  const now = steps[Math.min(current, steps.length - 1)];
+  const finished = current >= steps.length;
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${label}: ${spoken}.`}>
-      {steps.map((step, i) => {
-        const state = stateOf(i);
-        return (
-          <View key={step.label} style={styles.step}>
-            <View style={[styles.bar, state === "done" && styles.done, state === "now" && styles.now]} />
-            {/* one line, never broken mid-word ("Measureme / nts" on a 360 dp phone): it shrinks a little instead */}
-            <Text
-              variant="small"
-              tone={state === "later" ? "ink3" : "ink"}
-              style={[styles.label, state === "now" && styles.nowLabel]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-            >
-              {step.label}
-            </Text>
-            {step.when ? <Text variant="small" tone="ink3" style={styles.label}>{step.when}</Text> : null}
-          </View>
-        );
-      })}
+    <View style={styles.wrap} accessible accessibilityLabel={`${label}: ${spoken}.`}>
+      <View style={styles.row}>
+        {steps.map((step, i) => {
+          const state = stateOf(i);
+          return <View key={step.label} style={[styles.bar, state === "done" && styles.done, state === "now" && styles.now]} />;
+        })}
+      </View>
+      {caption && now ? (
+        <Text variant="small" tone="ink3" numberOfLines={2}>
+          {finished ? "All steps done" : `Step ${current + 1} of ${steps.length}: `}
+          {finished ? null : <Text variant="smallStrong">{now.label}</Text>}
+          {!finished && now.when ? `, ${now.when}` : null}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", gap: 6, paddingVertical: space.xs },
-  step: { flex: 1, gap: 6 },
-  bar: { height: 4, borderRadius: 2, backgroundColor: color.hair2, marginTop: 1 },
+  wrap: { gap: space.sm, paddingVertical: space.xs },
+  row: { flexDirection: "row", gap: 6, alignItems: "center" },
+  bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: color.hair2 },
   done: { backgroundColor: color.ink },
-  now: { height: 6, marginTop: 0, backgroundColor: color.green },
-  label: { fontSize: 12, lineHeight: 15 },
-  nowLabel: { fontFamily: "InrangeText-SemiBold" },
+  now: { height: 6, borderRadius: 3, backgroundColor: color.green },
 });

@@ -10,7 +10,9 @@ export function Avatar({ name, src, size = 40 }: { name: string; src?: string | 
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
-    .join("");
+    .join("")
+    // "Dr. Ananya Iyer" made "AI", which reads as a bot (design review): one initial then
+    .replace(/^AI$/, "A");
   const box = { width: size, height: size, borderRadius: size / 2 };
   return (
     <View style={[styles.wrap, box]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

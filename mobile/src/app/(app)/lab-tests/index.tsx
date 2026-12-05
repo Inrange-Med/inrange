@@ -56,7 +56,9 @@ export default function LabTests() {
     <Screen
       title="Blood tests"
       onRefresh={bookings.reload}
-      right={<Button kind="quiet" full={false} label="Book a home test" onPress={() => router.push(BOOK)} />}
+      // the one action sits where every screen's action sits (it was bare text in the header, design review);
+      // secondary while a test is still under way, so it never pushes a second booking
+      footer={all.length > 0 ? <Button kind={ongoing.length > 0 ? "ghost" : "main"} label="Book a home test" onPress={() => router.push(BOOK)} /> : undefined}
     >
       {bookings.loading ? (
         <>

@@ -16,7 +16,7 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
         ref={ref}
         accessibilityLabel={label}
         accessibilityHint={error ?? hint}
-        placeholderTextColor={color.soft}
+        placeholderTextColor={color.headSoft}
         {...rest}
         onFocus={(e) => {
           setFocused(true);
@@ -48,8 +48,8 @@ export function PhoneField({ value, onChange, error, onSubmit }: { value: string
           textContentType="telephoneNumber"
           autoComplete="tel"
           maxLength={10}
-          placeholder="98765 43210"
-          placeholderTextColor={color.soft}
+          placeholder="10-digit number"
+          placeholderTextColor={color.headSoft}
           returnKeyType="done"
           onSubmitEditing={onSubmit}
           style={styles.phoneInput}
