@@ -456,7 +456,7 @@ const reportNote = (stage: string | undefined) =>
  */
 async function bookable(patientId: number) {
   const [[el], [{ past }], [next], team, from] = await Promise.all([
-    sql`select stage, consultation_paid, consultation_used from eligibility where user_id = ${patientId}`,
+    sql`select stage, path, consultation_paid, consultation_used from eligibility where user_id = ${patientId}`,
     sql`select count(*)::int as past from appointments where patient_id = ${patientId} and status <> 'Cancelled'`,
     sql`select 1 from appointments a join doctor_slots s on s.id = a.slot_id
         where a.patient_id = ${patientId} and a.status in ('Booked', 'InProgress') and ${ahead} limit 1`,
@@ -467,13 +467,15 @@ async function bookable(patientId: number) {
   const first = past === 0;
   const unreviewed = first ? reportNote(el?.stage) : null;
   const unpaid = first && !(el?.consultation_paid && !el.consultation_used);
-  const notes = [unreviewed, unpaid && "The Nano plan is not paid yet."].filter((n): n is string => Boolean(n));
+  // someone who sent their own report pays for the consultation alone; everyone else, the Nano plan
+  const unpaidWords = el?.path === "OWN_REPORT" ? "The first consultation is not paid yet." : "The Nano plan is not paid yet.";
+  const notes = [unreviewed, unpaid && unpaidWords].filter((n): n is string => Boolean(n));
   const stop = next ? "A consultation is already booked. Change its time instead." : null;
   const opensOn = from && from > todayIST() ? from : null;
   const why = stop ?? (opensOn && opensOn >= addDays(todayIST(), WEEK) ? followUpWords(opensOn) : null);
   const doctors = team.length ? team : await sql`select id::text as id, full_name as name from doctors where active order by full_name`;
   // for the audit line: what this booking goes ahead of
-  const early = [unreviewed && "before the report was reviewed", unpaid && "before the Nano plan was paid"].filter(Boolean).join(" and ");
+  const early = [unreviewed && "before the report was reviewed", unpaid && "before payment"].filter(Boolean).join(" and ");
   return { first, why, stop, notes, early, opensOn, doctors: doctors as unknown as { id: string; name: string }[] };
 }
 

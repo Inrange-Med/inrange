@@ -19,8 +19,12 @@ the test people behind; remove them when the pilot is cleaned.
   prescription  one month at most, plan or not
   3 Dec 2026    open times are 20 minutes and never overlap; a follow-up opens 25 days after the last consultation:
                 the salesperson is told the day in words and refused earlier, an admin may still book earlier
+  4 Dec 2026    the salesperson books a first consultation before the review and before payment, told what is
+                open; the lead's page lists the report and its salesperson opens the file, another cannot; admin
+                sees it with the review; the salesperson reaches the blood test booking of their own lead only,
+                books only on a payment made; a lead's source has a label, kept from the first time
 """
-import json, os, sys, time, urllib.request, urllib.error
+import json, os, sys, time, urllib.request, urllib.error, uuid
 from datetime import date, datetime, timedelta, timezone
 
 BASE = os.environ.get("BASE", "https://wcsglsrjixfrobujchen.supabase.co/functions/v1").rstrip("/")
@@ -32,11 +36,13 @@ IST = timezone(timedelta(hours=5, minutes=30))
 passed = 0
 
 
-def call(method, path, token=None, body=None):
+def call(method, path, token=None, body=None, raw=None, ctype=None):
     h = {"Accept": "application/json"}
     data = None
     if body is not None:
         data, h["Content-Type"] = json.dumps(body).encode(), "application/json"
+    if raw is not None:
+        data, h["Content-Type"] = raw, ctype
     if token:
         h["Authorization"] = f"Bearer {token}"
     try:
@@ -48,6 +54,27 @@ def call(method, path, token=None, body=None):
             return e.code, json.loads(raw or b"null")
         except ValueError:
             return e.code, None
+
+
+def opens(path, token):
+    """The status of a file route (the body is the file itself, never JSON)."""
+    req = urllib.request.Request(BASE + path, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            r.read()
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def upload_report(token):
+    """The patient sends a report for review (purpose ELIGIBILITY): a small PNG, different on every run."""
+    bd = uuid.uuid4().hex
+    png = b"\x89PNG\r\n\x1a\n" + bytes(200) + RUN.encode()
+    form = (f"--{bd}\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\nELIGIBILITY\r\n"
+            f"--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report.png\"\r\nContent-Type: image/png\r\n\r\n").encode() \
+        + png + f"\r\n--{bd}--\r\n".encode()
+    return call("POST", "/api/reports", token, raw=form, ctype=f"multipart/form-data; boundary={bd}")
 
 
 def step(name, cond, detail=""):
@@ -100,7 +127,8 @@ def main():
                   ("PUT", f"/api/admin/medicine/patients/{pid}/plan"), ("POST", "/api/admin/salespeople"), ("PATCH", "/api/admin/plans/1"),
                   ("GET", "/api/admin/pipeline"), ("GET", f"/api/admin/patients/{pid}/lab"), ("GET", "/api/admin/lab/places?q=delhi"),
                   ("POST", f"/api/admin/patients/{pid}/lab/bookings"), ("POST", f"/api/admin/patients/{pid}/addresses"),
-                  ("POST", "/api/admin/lab-bookings/LB-1/paid"), ("POST", "/api/admin/lab-bookings/LB-1/cancel")]
+                  ("POST", "/api/admin/lab-bookings/LB-1/paid"), ("POST", "/api/admin/lab-bookings/LB-1/cancel"),
+                  ("GET", "/api/admin/reviews/waiting"), ("GET", f"/api/admin/patients/{pid}/review")]
     doctor_only = [("GET", f"/api/doctor/patients/{pid}/page"), ("PUT", f"/api/doctor/patients/{pid}/prescription"), ("GET", "/api/doctor/patients")]
     patient_only = [("GET", "/api/patient/next-step"), ("GET", "/api/care/cart"), ("GET", "/api/care/coach-plans"), ("GET", "/api/payments")]
     sales_only = [("GET", "/api/sales/me"), ("GET", "/api/sales/patients"), ("GET", f"/api/sales/patients/{pid}"), ("GET", "/api/sales/plans"),
@@ -108,7 +136,9 @@ def main():
     coach_only = [("GET", "/api/coach/patients"), ("GET", f"/api/coach/patients/{pid}"), ("PUT", f"/api/coach/patients/{pid}/plans/diet"),
                   ("POST", f"/api/coach/patients/{pid}/calls")]
     files = [("GET", "/api/files/prescriptions/1"), ("GET", "/api/files/reports/1")]
-    ok, bad = refused(seller, admin_only + doctor_only + patient_only + coach_only + files)
+    # 4 Dec 2026: the address search for a blood test is a salesperson's too (no patient in it); the rest of the blood
+    # test routes answer them only for their own lead, and pid is nobody's yet
+    ok, bad = refused(seller, [r for r in admin_only if "/lab/places" not in r[1]] + doctor_only + patient_only + coach_only + files)
     step("a salesperson reaches nothing of admin's, a doctor's, a patient's or a coach's", ok, bad)
     ok, bad = refused(other, admin_only + doctor_only + sales_only + coach_only)
     step("a patient reaches nothing of admin's, a doctor's, sales' or a coach's", ok, bad)
@@ -184,6 +214,30 @@ def main():
     s, b = call("GET", f"/api/sales/patients/{pid}", seller)
     step("and opens them: where they stand, no plan, no links", s == 200 and b["data"]["lead"]["planName"] is None
          and b["data"]["lead"]["stage"] in ("NEW", "PAID") and b["data"]["links"] == [] and b["data"]["sale"] is None, b)
+    # 4 Dec 2026: the report is where the salesperson looks for it, and they book their own lead's blood test
+    s, b = upload_report(patient)
+    step("the patient sends a report for review", s in (200, 201) and b["data"]["reviewStatus"] == "UNDER_REVIEW", b)
+    rep = str(b["data"]["id"])
+    s, b = call("GET", f"/api/sales/patients/{pid}", seller)
+    got = next((r for r in b["data"].get("reports", []) if str(r["id"]) == rep), None) if s == 200 else None
+    step("the lead's page lists it, waiting for the review, with its file", got and got["reviewStatus"] == "UNDER_REVIEW"
+         and got["source"] == "UPLOADED" and got["file"] == f"/api/files/reports/{rep}", b)
+    step("their salesperson opens the file", opens(f"/api/files/reports/{rep}", seller) == 200)
+    step("another salesperson cannot", opens(f"/api/files/reports/{rep}", seller2) == 404)
+    s, b = call("GET", f"/api/admin/patients/{pid}/review", admin)
+    step("admin sees it where the patient is, with the review to decide", s == 200 and b["data"]["review"]["stage"] == "UNDER_REVIEW"
+         and any(str(r["id"]) == rep for r in b["data"]["reports"]), b)
+    s, b = call("GET", "/api/admin/reviews/waiting", admin)
+    step("and admin's menu counts what waits", s == 200 and b["data"]["waiting"] >= 1, b)
+    s, b = call("GET", f"/api/admin/patients/{pid}/lab", seller)
+    step("the salesperson opens their lead's blood test booking", s == 200 and "bookings" in b["data"], b)
+    s, b = call("GET", f"/api/admin/patients/{pid}/lab", seller2)
+    step("another salesperson cannot", s == 404, b)
+    s, b = call("POST", f"/api/admin/patients/{pid}/lab/bookings", seller, {"addressId": 1, "collectionDate": day(1), "slotId": 1})
+    step("the salesperson books a blood test only on a payment already made", s == 409 and "not paid" in (b or {}).get("message", ""), b)
+    ok, bad = refused(seller, [("POST", f"/api/admin/patients/{pid}/lab/credit"), ("POST", "/api/admin/lab-bookings/LB-1/paid"),
+                               ("POST", "/api/admin/lab-bookings/LB-1/payment-link"), ("POST", "/api/admin/lab-bookings/LB-1/cancel")])
+    step("payments, payment links and cancelling a blood test stay with the team", ok, bad)
     s, b = call("POST", f"/api/sales/patients/{pid}/updates", seller, {})
     step("a call note needs something in it", s == 400, b)
     tomorrow = (datetime.now(IST) + timedelta(days=1)).date().isoformat()
@@ -216,9 +270,13 @@ def main():
          got.get("salespersonId") and got.get("status") is None and got.get("callBy"), b)
     # a number given on the free check is a lead before any code is entered, with what they answered
     typed = f"980009{RUN}"
-    s, b = call("POST", "/api/leads", None, {"mobile": typed, "firstName": "Typed", "lastName": "Only", "email": "typed@example.com", "consent": True,
-                "firstStep": "LAB", "answers": {"gender": "Female", "ageYears": 41, "heightCm": 160, "weightKg": 82, "weightLossExperience": ["SELF_DIET"],
-                                                 "noConditions": False, "conditions": [{"code": "T2D"}]}})
+    typed_lead = {"mobile": typed, "firstName": "Typed", "lastName": "Only", "email": "typed@example.com", "consent": True,
+                  "firstStep": "LAB", "answers": {"gender": "Female", "ageYears": 41, "heightCm": 160, "weightKg": 82, "weightLossExperience": ["SELF_DIET"],
+                                                  "noConditions": False, "conditions": [{"code": "T2D"}]},
+                  # 4 Dec 2026: where they came from, as the public site keeps it on the first page of the visit
+                  "source": {"utmSource": "facebook", "utmMedium": "paid_social", "utmCampaign": f"test-{RUN}", "clickId": "fbclid",
+                             "referrer": "l.facebook.com", "landing": "/"}}
+    s, b = call("POST", "/api/leads", None, typed_lead)
     step("the free check hands over a number with consent", s == 200, b)
     s, b = call("GET", f"/api/sales/patients?q={typed}", admin)
     got = b["data"][0] if s == 200 and b["data"] else {}
@@ -227,6 +285,14 @@ def main():
          and got.get("conditions") == "Type 2 diabetes" and got.get("firstStep") == "LAB" and got.get("nanoPaid") is False
          and got.get("stage") == "NEW" and got.get("callBy") and got.get("salespersonId"), got)
     typed_id = got.get("id")
+    step("its source has one label, with the campaign", got.get("source") == "Meta ad" and got.get("campaign") == f"test-{RUN}", got)
+    call("POST", "/api/leads", None, {**typed_lead, "source": {"referrer": "www.google.com", "landing": "/tools/bmi"}})
+    got = call("GET", f"/api/sales/patients?q={typed}", admin)[1]["data"][0]
+    step("a later check never changes where they first came from", got["source"] == "Meta ad" and got["campaign"] == f"test-{RUN}", got)
+    s, b = call("GET", "/api/sales/numbers", admin)
+    step("the day's count says how many new leads came from ads", s == 200 and b["data"][0]["fromAds"] >= 1, b)
+    s, b = call("GET", f"/api/sales/patients?q={newcomer}", admin)
+    step("a sign-up that left no source (as every lead before 4 Dec) says Not recorded", s == 200 and b["data"][0]["source"] == "Not recorded", b)
     s, b = call("POST", f"/api/sales/patients/{typed_id}/nano-link", admin)
     step("a payment link for the Nano plan is made", s == 200 and b["data"]["url"].startswith("http") and b["data"]["amountRupees"] > 0, b)
     d = call("GET", f"/api/sales/patients/{typed_id}", admin)[1]["data"]
@@ -419,14 +485,19 @@ def main():
             step("and the page shows the new time", free[1]["StartTime"] in next(a["startsAt"] for a in b["data"]["consultations"] if a["id"] == cid), b["data"]["consultations"])
         s, b = call("POST", f"/api/admin/consultations/{cid}/cancel", admin, {"reason": "Test: sales and coach journey"})
         step("admin cancels it", s == 200, b)
+        # 4 Dec 2026: the first consultation is booked by hand whatever is open (the report sent above waits for its
+        # review, and nothing was paid for it): the answer says what is open, never "not yet"
         s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
-        step("a first consultation waits for the report to be reviewed", s == 200 and "report is reviewed" in (b["data"]["why"] or ""), b)
+        notes = " ".join(b["data"].get("notes") or []) if s == 200 else ""
+        step("a first consultation can be booked before the review and the payment, and the page says what is open",
+             s == 200 and b["data"]["why"] is None and b["data"]["first"] is True and "not been reviewed" in notes and "not paid" in notes, b)
         s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[0]["SlotId"]})
-        step("so the salesperson cannot book it yet", s == 409, b)
-        # 3 Dec 2026: a follow-up opens 25 days after the last consultation; an admin may still book earlier
-        s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[0]["SlotId"]})
-        step("admin books the consultation again", s == 200, b)
+        step("the salesperson books it, and the answer says what is still open",
+             s == 200 and "not been reviewed" in (b or {}).get("message", "") and "not paid" in b["message"], b)
         held = b["data"]["appointmentId"]
+        s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
+        step("one consultation at a time: the next answer is to change its time", s == 200 and "already booked" in (b["data"]["why"] or ""), b)
+        # 3 Dec 2026: a follow-up opens 25 days after the last consultation; an admin may still book earlier
         call("GET", f"/api/video/appointments/{held}/join", doctor)
         s, b = call("POST", f"/api/video/appointments/{held}/end", doctor)
         step("the doctor holds it and ends it", s == 200, b)
@@ -441,6 +512,12 @@ def main():
             s, b = call("POST", f"/api/admin/medicine/patients/{pid}/consultations", admin, {"slotId": free[1]["SlotId"]})
             step("an admin still can (side effects are seen through the coach)", s == 200, b)
             call("POST", f"/api/admin/consultations/{b['data']['appointmentId']}/cancel", admin, {"reason": "Test: the 25-day rule"})
+
+    # 4 Dec 2026: the review is decided where the patient is (the same decision as on Reviews), and the lead's page says so
+    s, b = call("POST", f"/api/admin/reviews/{pid}", admin, {"decision": "APPROVED"})
+    step("admin approves the report", s == 200, b)
+    got = next((r for r in call("GET", f"/api/sales/patients/{pid}", admin)[1]["data"]["reports"] if str(r["id"]) == rep), {})
+    step("and the lead's page shows it approved", got.get("reviewStatus") == "APPROVED", got)
 
     # ---------------------------------------------------------------- the range report (3 Dec 2026 call)
     s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)

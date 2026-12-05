@@ -33,6 +33,11 @@ sample ("Range Report.pdf", 2 Dec 2026) is the design.
 
 - **In range, borderline, high, low:** against the range on the row. Borderline is in range but within 6% of
   an edge (or above a watch level: fasting insulin above 15).
+- **"Up to" ranges** (4 Dec 2026, the first real lab report): the lab sends a lower limit of 0 for one-sided
+  ranges (HbA1c 0 to 5.6, cholesterol 0 to 200, SGPT 0 to 50). A lower limit of 0 with an upper limit reads
+  "up to 5.6" and has no lower bound for the status or the bar, so a low value is never "close to the edge".
+- **No doctor yet** (no consultation so far): the plan lines name none ("4 doctor reviews, one every month"),
+  the care team section shows the counsellor alone, and the plan card says "Your programme".
 - **HOMA-IR** when the lab did not print it: fasting sugar x fasting insulin / 405.
 - **Hidden markers:** triglyceride : HDL ratio; atherogenic index log10(TG/HDL, both in mmol/L); TyG index
   ln(TG x fasting sugar / 2); remnant cholesterol (total - LDL - HDL).
@@ -43,7 +48,8 @@ sample ("Range Report.pdf", 2 Dec 2026) is the design.
 - **What is possible** (about 21%, Jastreboff et al., NEJM 2022) shows only when the plan is with a medicine.
 
 `deno run lib/rangeReport.ts` checks all of this against the sample's own figures (26 / 5 / 12 for its
-values, HOMA-IR 4.8, TyG 9.18, atherogenic index 0.32, remnant 37, weight targets 79.8 and 73.9).
+values, HOMA-IR 4.8, TyG 9.18, atherogenic index 0.32, remnant 37, weight targets 79.8 and 73.9), and the
+"up to" ranges and the plan lines with no doctor.
 
 ## Endpoints
 

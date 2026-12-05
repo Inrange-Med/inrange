@@ -303,7 +303,10 @@ export function nextAction(lead: Lead): {
           "The medical team has not reviewed the report yet.",
         lead.eligibilityStage === "NOT_APPROVED" &&
           "The medical team did not approve the report. Their note is below.",
-        !lead.nanoPaid && "The Nano plan is not paid yet.",
+        !lead.nanoPaid &&
+          (lead.reportPath === "OWN_REPORT"
+            ? "The first consultation is not paid yet."
+            : "The Nano plan is not paid yet."),
       ].filter(Boolean);
       return {
         words: "Book the consultation",
