@@ -177,8 +177,10 @@ export function buildReport(input: Input): RangeReport {
     const high = v.high ?? (v.low == null ? dh : null);
     // a lower limit of 0 with an upper one is "up to" (the lab prints HbA1c 0 to 5.6, SGPT 0 to 50, 4 Dec 2026): no
     // lower bound for the words, the status or the bar, so a low value is never "close to the edge"
-    const from = v.low ?? (v.high == null ? dl : null), low = from === 0 && high != null ? null : from;
-    return { code: v.code, name: m?.name ?? v.name, value: show(v.value, m?.dp ?? (Number.isInteger(v.value) ? 0 : 1)),
+    // ... and a low eosinophil or basophil count is no finding (labs print a lower limit; doctors do not act on it)
+    const from = v.low ?? (v.high == null ? dl : null), low = (from === 0 || /eosinophil|basophil/i.test(m?.name ?? v.name)) && high != null ? null : from;
+    // the value reads as the lab printed it (0.02 stays 0.02, never "0.0"); only what we work out is rounded
+    return { code: v.code, name: m?.name ?? v.name, value: v.code === "HOMA" ? show(v.value, 1) : String(v.value),
       unit: v.unit || m?.unit || "", ref: refWords(low, high), status: statusOf(v.value, low, high, m?.watch), ...bar(v.value, low, high) };
   });
   const st = new Map(rows.filter((r) => r.code).map((r) => [r.code, r.status]));
