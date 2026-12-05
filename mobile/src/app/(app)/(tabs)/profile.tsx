@@ -326,7 +326,8 @@ function AppLockRow() {
     setBusy(true);
     setNote(null);
     try {
-      if (next && !(await LocalAuthentication.isEnrolledAsync())) {
+      // a passcode alone is enough (the lock falls back to it); isEnrolledAsync only counts biometrics
+      if (next && (await LocalAuthentication.getEnrolledLevelAsync()) === LocalAuthentication.SecurityLevel.NONE) {
         setNote("Set up Face ID, a fingerprint or a screen lock in this phone's settings first, then turn this on.");
         return;
       }

@@ -28,6 +28,8 @@ export type ApiEnvelope<T> = {
 /** Fired on window after every successful write, so screens that count work (the doctor's badges) refresh. */
 /** Every request gives up after this long and says so (a hung payment screen traps a patient). */
 const REQUEST_TIMEOUT_MS = 25_000;
+/** A file upload (a 10 MB report on a slow connection) gets longer before it counts as stalled. */
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 export const DATA_CHANGED_EVENT = "inrange:data-changed";
 const dataListeners = new Set<() => void>();
@@ -148,7 +150,7 @@ export async function apiRequest<TBody = ApiEnvelope<unknown>>(
   // a stalled mobile network must never leave a screen waiting forever (payments above all)
   const timedSignal = () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error("TIMEOUT")), REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(new Error("TIMEOUT")), isFormData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
     signal?.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
     controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     return { signal: controller.signal, done: () => clearTimeout(timer), timedOut: () => controller.signal.aborted && !signal?.aborted };

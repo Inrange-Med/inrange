@@ -3,7 +3,8 @@ import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Button, Text, Wordmark, color, space } from "@m/kit";
-import { getAccessToken } from "@/lib/session/authSession";
+import { clearSession, getAccessToken } from "@/lib/session/authSession";
+import { logout } from "@/services/authService";
 
 const KEY = "inrange_app_lock";
 let lockEnabled = false;
@@ -54,7 +55,24 @@ export function AppLock({ children }: { children: ReactNode }) {
 
   const unlock = async () => {
     const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Unlock inrange", fallbackLabel: "Use passcode" });
-    if (result.success) setLocked(false);
+    if (result.success) {
+      setLocked(false);
+      return;
+    }
+    // the phone has no screen lock or biometrics any more: the lock cannot work, so it turns itself off
+    // instead of locking the patient out for good (found in review)
+    if (!result.success && ["not_enrolled", "passcode_not_set", "not_available"].includes(result.error)) {
+      lockEnabled = false;
+      await SecureStore.setItemAsync(KEY, "0").catch(() => {});
+      setLocked(false);
+    }
+  };
+  // the way out when unlocking keeps failing: sign out on this phone (the account and its data stay safe)
+  const signOut = () => {
+    const token = getAccessToken();
+    if (token) logout(token);
+    setLocked(false);
+    clearSession();
   };
 
   useEffect(() => {
@@ -71,6 +89,7 @@ export function AppLock({ children }: { children: ReactNode }) {
             <View style={styles.lock}>
               <Text variant="body" style={{ textAlign: "center" }}>inrange is locked.</Text>
               <Button label="Unlock" onPress={unlock} />
+              <Button kind="quiet" label="Sign out" onPress={signOut} accessibilityHint="Signs out on this phone. Sign in again with your mobile number." />
             </View>
           ) : null}
         </View>

@@ -13,7 +13,7 @@
  * the address and time), or uploading a recent report. The draft lives in memory only.
  */
 
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, View } from "react-native";
 import { prefillFromFreeCheck, type Prefilled } from "@/app/onboarding/freeCheckPrefill";
@@ -173,11 +173,14 @@ function OnboardingScreens({ status, config, prefilled }: { status: OnboardingSt
     </View>
   );
   const screenKey = `${phase}-${step}-${lab.step}`;
+  // inside the flow an iOS edge swipe would leave it and drop the answers or the booking; Back steps instead
+  const swipeGuard = <Stack.Screen options={{ gestureEnabled: !canGoBack }} />;
 
   if (phase === "upload")
     return (
       <Screen key={screenKey} title="Upload your report" subtitle="A PDF or photo, from the last 3 months." onBack={progress.back} right={exit}>
         {head}
+        {swipeGuard}
         <ReportUploadForm
           chooseLabel="Choose the report"
           submitLabel="Send for review"
@@ -193,6 +196,7 @@ function OnboardingScreens({ status, config, prefilled }: { status: OnboardingSt
     return (
       <Screen key={screenKey} back={false} title="Report sent" subtitle="Our doctors will review it. We will let you know when to book your consultation." footer={<Button label="Go to my account" onPress={goHome} testID="onboarding-done" />}>
         {head}
+        {swipeGuard}
         <Card>
           <BmiReadout bmi={bmi} />
         </Card>
@@ -203,6 +207,7 @@ function OnboardingScreens({ status, config, prefilled }: { status: OnboardingSt
     return (
       <Screen key={screenKey} title={lab.title} onBack={progress.back} right={exit}>
         {head}
+        {swipeGuard}
         <LabBookingSteps
           flow={lab}
           initialPatient={patientFrom(draft)}
@@ -251,6 +256,7 @@ function OnboardingScreens({ status, config, prefilled }: { status: OnboardingSt
   return (
     <Screen key={screenKey} title={question} subtitle={why || undefined} onBack={canGoBack ? progress.back : undefined} back={false} right={exit} footer={dock}>
       {head}
+      {swipeGuard}
       {answers[step]}
     </Screen>
   );

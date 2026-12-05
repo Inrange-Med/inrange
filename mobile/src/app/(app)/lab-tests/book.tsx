@@ -5,7 +5,7 @@
  * (and Android's back), and the "already booked" line. Paying goes through the one checkout.
  */
 
-import { router, useFocusEffect } from "expo-router";
+import { Stack, router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { BackHandler } from "react-native";
 import { LAB_STATUS_WORDS, collectionWindow } from "@/app/patient-dashboard/lab-tests/components/labBookingFormat";
@@ -37,6 +37,8 @@ export default function BookLabTest() {
 
   return (
     <Screen title={flow.title} subtitle={`Step ${flow.stepNumber} of ${flow.stepCount}`} onBack={flow.isFirstStep ? undefined : flow.back}>
+      {/* past the first step an iOS edge swipe would drop the address and time already chosen; Back steps instead */}
+      <Stack.Screen options={{ gestureEnabled: flow.isFirstStep }} />
       {flow.isFirstStep && booked ? (
         <Card style={{ paddingVertical: 4, gap: 0 }}>
           <Row
@@ -49,7 +51,12 @@ export default function BookLabTest() {
       ) : null}
       <LabBookingSteps
         flow={flow}
-        onPay={(booking) => openCheckout({ purpose: "LAB_BOOKING", referenceId: booking.id, returnTo: bookingPath(booking) })}
+        onPay={(booking) => {
+          // the booking takes this screen's place first, so after paying (or Back from the checkout) the
+          // patient lands on the booking, never on the review step with a second Pay button (found in review)
+          router.replace(bookingPath(booking));
+          openCheckout({ purpose: "LAB_BOOKING", referenceId: booking.id, returnTo: bookingPath(booking) });
+        }}
         onBooked={(booking) => router.replace(bookingPath(booking))}
       />
     </Screen>

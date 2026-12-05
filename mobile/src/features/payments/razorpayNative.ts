@@ -46,6 +46,13 @@ function reasonFrom(caught: unknown): { text: string | null; cancelled: boolean 
       text = null;
     }
   }
+  // Razorpay's SDK codes: 0 network, 1 bad options, 2 cancelled, 3 TLS, 4 incompatible plugin. Only a bank's own
+  // reason is shown as Razorpay words it; anything technical gets our sentence (found in review)
+  const code = typeof raw.code === "number" ? raw.code : Number(raw.code);
+  if (code === 2) return { text: null, cancelled: true };
+  if (code === 0 || code === 3 || (text && /network|timed? ?out|connection|internet/i.test(text)))
+    return { text: "The payment could not connect. Check your internet connection and try again.", cancelled: false };
+  if (code === 1 || code === 4) return { text: "The payment window could not start. Update the app from the store and try again.", cancelled: false };
   const cancelled = !text || /cancel/i.test(text);
   return { text: cancelled ? null : text, cancelled };
 }

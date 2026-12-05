@@ -9,7 +9,7 @@ import { listMyAddresses } from "@/services/addressService";
 import { boughtElsewhere, loadCarePlan, updateCart } from "@/services/carePlanService";
 import type { Address } from "@/types/address";
 import type { CartLine, MedicineCart } from "@/types/carePlan";
-import { Button, Card, Field, Notice, Row, Screen, Sheet, SheetBody, Skeleton, Spinner, Stepper, Text, color, space, useLoad } from "@m/kit";
+import { Button, Card, Field, Notice, Row, Screen, Sheet, SheetBody, Skeleton, Spinner, Stepper, Text, color, space, useLoad, useOneTap } from "@m/kit";
 import { Bill } from "@m/kit/Bill";
 import { openCheckout } from "@m/features/payments/checkout";
 import { openStoredFile } from "@m/lib/openFile";
@@ -207,6 +207,7 @@ export default function Cart() {
   const bought = cart?.lines.filter((l) => l.quantity > 0) ?? [];
   const canPay = Boolean(cart && cart.address && (bought.length || cart.plan) && !saving);
   const payLabel = !cart ? "" : !bought.length && !cart.plan ? "Nothing in your cart" : !cart.address ? "Add an address to pay" : `Pay ${rupees(cart.totalPaise)}`;
+  const payOnce = useOneTap((cartId: string | number) => openCheckout({ purpose: "MEDICINE_ORDER", referenceId: cartId, returnTo: "/", payNow: true }));
   const prescriptionButton = prescription?.pdf ? (
     <Button kind="ghost" label={opening ? "Opening" : "Prescription"} busy={opening} onPress={openPrescription} accessibilityHint="Opens the signed prescription PDF" />
   ) : null;
@@ -221,7 +222,7 @@ export default function Cart() {
           <Button
             label={payLabel}
             disabled={!canPay}
-            onPress={() => openCheckout({ purpose: "MEDICINE_ORDER", referenceId: cart.id, returnTo: "/", payNow: true })}
+            onPress={() => payOnce(cart.id)}
           />
         ) : undefined
       }

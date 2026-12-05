@@ -14,3 +14,4 @@ export * from "./Controls";
 export * from "./Choice";
 export * from "./Bill";
 export * from "./SlotPicker";
+export * from "./useOneTap";

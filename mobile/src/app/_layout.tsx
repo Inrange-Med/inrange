@@ -12,6 +12,9 @@ import { color } from "@m/kit";
 import { initMonitoring } from "@m/lib/monitoring";
 import { AppLock } from "@m/lib/AppLock";
 import { UpdateGate } from "@m/lib/UpdateGate";
+import { installSignOutReset } from "@m/lib/signOutReset";
+
+installSignOutReset();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 initMonitoring();

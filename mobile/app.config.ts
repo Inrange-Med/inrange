@@ -35,6 +35,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: false,
     ...(hasFirebase ? { googleServicesFile: IOS_FIREBASE } : {}),
+    // Firebase phone sign-in proves the app with a silent push (APNs key in Firebase), so the patient never
+    // sees a reCAPTCHA page; without it Firebase falls back to reCAPTCHA (its URL scheme comes from the auth plugin)
+    ...(hasFirebase ? { entitlements: { "aps-environment": "production" } } : {}),
     infoPlist: {
       NSCameraUsageDescription: "inrange uses the camera for your video consultation and to photograph a lab report.",
       NSMicrophoneUsageDescription: "inrange uses the microphone so your doctor can hear you in a video consultation.",
@@ -43,7 +46,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // only standard HTTPS: exempt from export compliance paperwork
       ITSAppUsesNonExemptEncryption: false,
       // the call keeps its sound when the screen locks
-      UIBackgroundModes: ["audio"],
+      UIBackgroundModes: hasFirebase ? ["audio", "remote-notification"] : ["audio"],
       // Razorpay lists the patient's UPI apps only if iOS lets the app ask whether they are installed
       LSApplicationQueriesSchemes: ["tez", "phonepe", "paytmmp", "gpay", "bhim", "credpay", "upi", "ppe"],
     },

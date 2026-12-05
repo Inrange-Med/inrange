@@ -14,7 +14,7 @@
  * `payUrl` (a Razorpay payment link from Home's next step) opens in the in-app browser instead.
  */
 
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, View } from "react-native";
 import "@m/lib/memorySessionStorage";
@@ -117,17 +117,24 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
       try {
         // the app was closed mid-payment last time: the server says whether that order was paid
         const pending = await readPending(purpose, referenceId);
+        // Razorpay said paid last time but the app closed before the server confirmed: confirm it now
+        let stillUnconfirmed: RazorpayPaymentResult | null = null;
         if (pending?.result) {
-          // Razorpay said paid last time but the app closed before the server confirmed: confirm it now
-          const confirmed = await verifyPayment(pending.result).then(() => true, () => false);
+          const verdict = await verifyPayment(pending.result).then(
+            () => "paid" as const,
+            (caught: unknown) => (worthRetrying(caught) ? ("retry" as const) : ("refused" as const)),
+          );
           if (!live) return;
-          if (confirmed) {
+          if (verdict === "paid") {
             setPaid({ title: pending.title, amountPaise: pending.amountPaise, paymentReference: pending.result.razorpayPaymentId });
             setState({ status: "missing" });
             return;
           }
+          // offline, or Razorpay has not captured it yet: keep the proof and offer only "Confirm payment",
+          // never a second payment (found in review: this used to fall through to a fresh Pay button)
+          if (verdict === "retry") stillUnconfirmed = pending.result;
         }
-        if (pending) {
+        if (pending && !stillUnconfirmed) {
           const record = await paidOnServer(pending.orderId).catch(() => null);
           if (!live) return;
           if (record) {
@@ -138,7 +145,12 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
         }
         if (reasonRef.current === null) reasonRef.current = purpose === "CONSULTATION_FEE" ? takePendingConsultationReason(referenceId) : undefined;
         const order = await createPaymentOrder(purpose, referenceId, reasonRef.current ?? undefined);
-        if (live) setState({ status: "ready", order });
+        if (!live) return;
+        setState({ status: "ready", order });
+        if (stillUnconfirmed) {
+          setUnconfirmed(stillUnconfirmed);
+          setNotice({ tone: "error", text: "Your last payment went through but is not confirmed yet. Tap Confirm payment. You will not be charged again." });
+        }
       } catch (caught) {
         if (!live) return;
         if (caught instanceof ApiError && caught.isMissingEndpoint) setState({ status: "missing" });
@@ -178,13 +190,18 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
     setBusyLabel(null);
   };
 
-  /** Asks the server whether this order is paid; true when it is (and shows the receipt). */
-  const checkServer = async (current: PaymentOrder) => {
-    const record = await paidOnServer(current.orderId).catch(() => null);
-    if (!record) return false;
-    setPaid({ title: current.title, amountPaise: current.amountPaise, paymentReference: record.invoiceNumber || current.orderId });
-    return true;
+  /** Asks the server whether this order is paid (and shows the receipt when it is); "unknown" when the server could not be asked. */
+  const askServer = async (current: PaymentOrder): Promise<"paid" | "unpaid" | "unknown"> => {
+    try {
+      const record = await paidOnServer(current.orderId);
+      if (!record) return "unpaid";
+      setPaid({ title: current.title, amountPaise: current.amountPaise, paymentReference: record.invoiceNumber || current.orderId });
+      return "paid";
+    } catch {
+      return "unknown";
+    }
   };
+  const checkServer = async (current: PaymentOrder) => (await askServer(current)) === "paid";
 
   const pay = async (current: PaymentOrder) => {
     // one Razorpay window at a time, even after "Check payment" (the first window may still answer)
@@ -212,9 +229,22 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
       // a success always counts, even after a "Check payment" tap; anything else is too late once paid
       if (outcome.kind === "paid") return confirm(current, outcome.result);
       if (paidRef.current) return;
-      // Razorpay said closed or failed, but a payment can still have gone through (UPI apps): ask the server
+      // Razorpay said closed or failed, but a payment can still have gone through (a UPI app may capture a few
+      // seconds later): ask the server a few times before offering Pay again
       setBusyLabel("Checking payment");
-      if (await checkServer(current)) return;
+      let answer: "paid" | "unpaid" | "unknown" = "unpaid";
+      for (let tries = 0; tries < 3; tries++) {
+        answer = await askServer(current);
+        if (answer !== "unpaid" || paidRef.current) break;
+        if (tries < 2) await wait(2500);
+      }
+      if (answer === "paid" || paidRef.current) return;
+      if (answer === "unknown") {
+        // the server could not be asked: keep the record and wait for "Check payment", never a blind second Pay
+        setStalled(true);
+        setBusyLabel("Waiting for payment");
+        return;
+      }
       await clearPending();
       setNotice(outcome.failureMessage ? { tone: "error", text: outcome.failureMessage } : { tone: "calm", text: "Payment not completed. You can pay when you are ready." });
     } catch (caught) {
@@ -240,11 +270,29 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order]);
 
+  // a payment window that never answers, even without a trip to the background: offer "Check payment" after 90 s
+  useEffect(() => {
+    if (busyLabel !== "Paying") return;
+    const timer = setTimeout(() => {
+      if (busyRef.current === "Paying") setStalled(true);
+    }, 90_000);
+    return () => clearTimeout(timer);
+  }, [busyLabel]);
+
   /** "Check payment" when the payment window seems gone: the server answers; only then can Pay be pressed again. */
   const checkStalled = async () => {
     if (!order) return;
     setBusyLabel("Checking payment");
-    if (await checkServer(order)) return;
+    const answer = await askServer(order);
+    if (answer === "paid") return;
+    if (answer === "unknown") {
+      setNotice({ tone: "error", text: "inrange could not check your payment. Check your connection and tap Check payment again." });
+      setBusyLabel("Waiting for payment");
+      return;
+    }
+    // asked and not paid: the window is gone, so a new payment may start
+    windowOpen.current = false;
+    await clearPending();
     setStalled(false);
     setNotice({ tone: "calm", text: "We have no payment for this yet. You can pay when you are ready." });
     setBusyLabel(null);
@@ -285,6 +333,8 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
   if (paid)
     return (
       <Screen back={false} title="Payment received" footer={<Button label="Continue" onPress={() => goOnTo(returnTo)} testID="checkout-continue" />}>
+        {/* nothing to go back to once paid: no iOS edge swipe either (Android's back goes on to returnTo) */}
+        <Stack.Screen options={{ gestureEnabled: false }} />
         <Card>
           <Text variant="bodyStrong" accessibilityLiveRegion="polite">{words.paid}</Text>
           <Facts
@@ -323,6 +373,8 @@ function OrderCheckout({ purpose, referenceId, returnTo, autoPay }: { purpose: P
         ) : undefined
       }
     >
+      {/* an iOS edge swipe must not leave a payment in flight either (Android's back is held above) */}
+      <Stack.Screen options={{ gestureEnabled: busyLabel === null }} />
       {state.status === "loading" ? <Skeleton height={260} /> : null}
       {state.status === "error" ? <Notice tone="error" title={state.message} action="Try again" onAction={() => setAttempt((n) => n + 1)} /> : null}
       {state.status === "missing" ? <Empty title="Online payment is not available yet." body="Nothing has been charged." action="Go back" onAction={leave} /> : null}

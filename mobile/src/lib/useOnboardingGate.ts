@@ -32,6 +32,11 @@ export function useOnboardingGate() {
   return checking;
 }
 
+/** A new patient on this phone checks again (called when the session ends). */
+export function resetOnboardingGate() {
+  completedThisSession = false;
+}
+
 /** Called by onboarding when it finishes, so Home does not ask again this session. */
 export function markOnboardingComplete() {
   completedThisSession = true;

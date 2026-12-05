@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { getNextStep } from "@/services/patientHomeService";
 import type { NextStep } from "@/types/patientHome";
-import { Button, Card, Notice, Row, Screen, Skeleton, Text, space, useLoad, Bill } from "@m/kit";
+import { Button, Card, Notice, Row, Screen, Skeleton, Text, space, useLoad, useOneTap, Bill } from "@m/kit";
 import { rupees, wordsFor } from "@m/features/home/nextStepWords";
 import { appPathFor, isOutsideLink } from "@m/lib/links";
 import { useSession } from "@m/lib/useSession";
@@ -63,7 +63,7 @@ function NextStepCard({ step, onBack }: { step: NextStep; onBack: () => void }) 
   const w = wordsFor(step);
   const [opening, setOpening] = useState(false);
 
-  const go = async (href: string) => {
+  const go = useOneTap(async (href: string) => {
     if (isOutsideLink(href)) {
       // a plan sold on a payment link: Razorpay's own page, in the in-app browser; the card reloads after
       setOpening(true);
@@ -76,7 +76,7 @@ function NextStepCard({ step, onBack }: { step: NextStep; onBack: () => void }) 
       return;
     }
     router.push(appPathFor(href));
-  };
+  });
 
   return (
     <Card testID={`next-step-${step.stage}`}>
