@@ -277,7 +277,8 @@ export async function prescriptionPdf(rx: RxPdf): Promise<Uint8Array> {
   right(`${[rx.doctor.qualification, rx.doctor.registration.split("·")[0].trim()].filter(Boolean).join("  ·  ")}`, W - M, sy + 9, 7.8, reg, MUTED);
   right(`${rx.consult.signedAt}  ·  Signature ID ${rx.signature.reference}`, W - M, sy, 7.8, reg, MUTED);
 
-  // ---- every page: the legal notes and the page count
+  // ---- every page: the legal notes, the page count and the number to call about the medicine
+  const phone = rx.practice.supportPhone.replace(/^Support:?\s*/i, "");
   const notes =
     "Issued by the registered medical practitioner named above after a video teleconsultation, under the Telemedicine " +
     "Practice Guidelines, 2020, on the basis of the history and information the patient gave. Valid only for the named " +
@@ -285,14 +286,19 @@ export async function prescriptionPdf(rx: RxPdf): Promise<Uint8Array> {
     "pharmacy or at any licensed pharmacy the patient prefers. Take the medicines as written; do not change the dose or " +
     "duration without the prescriber. Individual responses vary and no outcome is guaranteed. This is not for " +
     "emergencies: in an emergency, go to the nearest hospital. Personal data is processed under the Digital Personal " +
-    `Data Protection Act, 2023 and the inrange privacy policy. Questions or grievances: ${rx.practice.supportPhone.replace(/^Support:?\s*/i, "")}.`;
+    `Data Protection Act, 2023 and the inrange privacy policy. Questions or grievances: ${phone}.`;
   const noteLines = wrap(notes, reg, 6.4, CW);
+  // Client, 5 Dec 2026: under the prescription, a number to call about the medicine. It shares the page-count row
+  // (y 18), centred: the practice name on the left ends near x 163 and "Page 10 of 10" starts near x 510, and this
+  // line is about 173pt wide at 7.5pt (x 211 to 384), so nothing moves; the notes above end at y 33.
+  const ask = `Questions about your medicine? Call ${phone}.`;
   pages.forEach((p, i) => {
     page = p;
     page.drawLine({ start: { x: M, y: 74 }, end: { x: W - M, y: 74 }, thickness: 0.4, color: RULE });
     noteLines.forEach((line, n) => text(line, M, 65 - n * 8, 6.4, reg, FAINT));
     right(`Page ${i + 1} of ${pages.length}`, W - M, 18, 7, reg, FAINT);
     text(rx.practice.name, M, 18, 7, reg, FAINT);
+    text(ask, (W - med.widthOfTextAtSize(clean(ask), 7.5)) / 2, 18, 7.5, med, INK);
   });
 
   return await doc.save();

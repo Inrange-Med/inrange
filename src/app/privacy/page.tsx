@@ -41,7 +41,7 @@ export default function PrivacyPage() {
         {
           heading: "Call recording",
           body: [
-            "A video consultation is recorded only if you say yes. When you sign up, the box for it is ticked for you and you can untick it. Before each call you are asked again, and you can say no for that call.",
+            "When you sign up, the box for call recording is ticked for you and you can untick it. Before each call the box is there again, ticked unless you said no, and you can untick it for that call. You can turn recording off for every call in Profile, under Privacy and security.",
             "Only your care team can watch a recording. Our video provider keeps it for 15 days.",
           ],
         },

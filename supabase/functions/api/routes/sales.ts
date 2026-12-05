@@ -40,14 +40,14 @@ import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
 import { type AuthUser, liveOnly, livePatient, liveSellers, requireUser } from "../lib/auth.ts";
-import { giveToSalesperson } from "./ops.ts";
+import { giveToSalesperson, recordingState } from "./ops.ts";
 import { onPlan, startPlan } from "../lib/pharmacy.ts";
 import * as links from "../lib/paymentLinks.ts";
 import { callLink } from "../lib/callLinks.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow, setWhatsAppAlerts, whatsappOptedIn } from "../lib/notify.ts";
 import { callBy, sourceLabel } from "../lib/leads.ts";
-import { CONDITIONS, EXPERIENCES, reportsOf } from "./patient.ts";
+import { CONDITIONS, EXPERIENCES, recordingAnswer, reportsOf } from "./patient.ts";
 import { bookableDate, prepareSlots } from "./care.ts";
 import { refreshAtLab } from "./labs.ts";
 import { bookForPatient, checkFollowUp, followUpFrom, followUpWords, sameSide } from "../lib/booking.ts";
@@ -275,11 +275,12 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
   await sql`insert into audit_log (patient_id, actor_id, action) select ${p.id}, ${x.me.id}, 'Viewed the lead (sales)'
             where not exists (select 1 from audit_log where patient_id = ${p.id} and actor_id = ${x.me.id}
               and action = 'Viewed the lead (sales)' and at > now() - interval '10 minutes')`;
-  const [[lead], calls, [rx], mine, updates, payments, [sale], nano, reports] = await Promise.all([
+  const [[lead], calls, [rx], mine, updates, payments, [sale], nano, reports, answer] = await Promise.all([
     leads(x, { only: p.id }),
     sql`select a.id::text as id, ${starts} as "startsAt", d.full_name as "doctorName", d.id::text as "doctorId", a.status,
           case when a.visit_type = 'FOLLOW_UP' then 'FOLLOW_UP' else 'FIRST' end as "visitType",
-          (a.status in ('Booked', 'InProgress') and ${ahead}) as joinable
+          (a.status in ('Booked', 'InProgress') and ${ahead}) as joinable,
+          a.recording_consent_at, a.recording_id, a.recording_error, a.patient_joined_at
         from appointments a join doctor_slots s on s.id = a.slot_id join doctors d on d.id = a.doctor_id
         where a.patient_id = ${p.id} and a.status <> 'Cancelled' order by s.slot_date desc, s.start_time desc limit 8`,
     // the condition the doctor wrote, so the plan can be explained against it; never the medicines' doses, the PDF,
@@ -304,11 +305,18 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
     links.nanoPlan(),
     // their blood reports with the medical team's review, each opened through /files (4 Dec 2026)
     reportsOf(p.id),
+    recordingAnswer(p.id),
   ]);
   return ok(c, {
     lead,
     condition: rx?.diagnosis ?? null,
-    consultations: calls,
+    // whether each call is recorded (5 Dec 2026), from admin's own rule (recordingState): still to come, their yes on
+    // the Join screen, a no there (they joined without it), else their sign-up answer; after it, recorded or not
+    consultations: calls.map(({ recording_consent_at, recording_id, recording_error, patient_joined_at, ...a }) => {
+      const state = recordingState({ recording_consent_at, recording_id, recording_error });
+      return { ...a, recording: !a.joinable ? (state === "RECORDED" ? "RECORDED" : "NOT_RECORDED")
+        : state !== "NOT_AGREED" ? "AGREED" : patient_joined_at ? "SAID_NO" : answer };
+    }),
     // a salesperson's links are for plans; a blood test's link is the team's
     links: mine.filter((l) => l.purpose === "PLAN"),
     // the Nano plan on sale, and the link sent for it (waiting, or the last one)

@@ -63,6 +63,11 @@ export const env = {
   whatsappMarketing: get("WHATSAPP_MARKETING") === "1",
   /** POST /api/jobs/tick needs it in x-jobs-secret (Supabase cron sends it); unset, the tick refuses */
   jobsSecret: get("JOBS_SECRET"),
+  /**
+   * The number every prescription gives for questions about the medicine (client, 5 Dec 2026: the head counsellor's
+   * for now), printed as written: the header's Support line, the foot of each page and the legal notes.
+   */
+  supportPhone: get("SUPPORT_PHONE") || "83020 72281",
 };
 
 /** A test account (testMobiles): signs in with TEST_OTP, and is never sent a real WhatsApp message. */

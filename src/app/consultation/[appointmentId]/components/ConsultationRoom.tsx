@@ -2,7 +2,7 @@
 
 /**
  * The consultation room for both roles. Before joining: a camera and microphone check (and, for the
- * patient, one box: may this call be recorded, ticked when they agreed to recording at sign-up), then Join now,
+ * patient, one box: may this call be recorded, ticked unless they said no to recording), then Join now,
  * which asks the backend for the 100ms room (GET /api/video/appointments/:id/join) and embeds it
  * full screen. The doctor's call opens in its own tab (doctor portal v2), so for the doctor Leave and End
  * both end on "Finish the prescription in your other tab" with Close this tab; the patient's Leave goes
@@ -21,7 +21,13 @@ import {
 } from "@/services/videoConsultationService";
 import type { VideoRoom } from "@/types/appointment";
 import { errorMessage } from "@/lib/http/apiClient";
+import { useApiResource } from "@/hooks/useApiResource";
 import { useSessionUser } from "@/hooks/useSessionUser";
+import { getMyProfile } from "@/services/patientProfileService";
+import {
+  readRecordingChoice,
+  saveRecordingChoice,
+} from "@/lib/consultations/recordingChoice";
 import { signInHrefFor } from "@/lib/navigation/signInReturn";
 import { homePathFor } from "@/lib/session/authSession";
 import Wordmark from "@/components/ui/Wordmark";
@@ -52,11 +58,23 @@ export default function ConsultationRoom({
   const [joinError, setJoinError] = useState<string | null>(null);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [loadedLink, setLoadedLink] = useState<string | null>(null);
-  // the patient's yes to recording, asked each call
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  // Recording starts only on a yes given here, for this call: the box starts empty whatever was ticked at
-  // sign-up, because a box that arrives ticked is nobody's yes (security review, 5 Dec 2026; DPDP Act s.6).
-  const record = chosen ?? false;
+  // The patient's yes to recording, for this call. Decided by the client on 5 Dec 2026 ("automate it, no manual
+  // task"), against the 5 Dec security review's advice: the box arrives ticked for every patient except one who said
+  // no at sign-up or in their profile (`recordCalls`), and they can always untick it. A box that arrives ticked is a
+  // weak consent under the DPDP Act 2023 s.6; counsel to confirm. Until the profile loads (or if it fails) it is empty.
+  const profile = useApiResource(
+    status === "PATIENT" ? "patient-profile" : null,
+    getMyProfile,
+  );
+  // their choice for this call is kept on the device, so a box they unticked stays unticked when they rejoin
+  const [chosen, setChosen] = useState<boolean | null>(() =>
+    readRecordingChoice(appointmentId),
+  );
+  const choose = (yes: boolean) => {
+    setChosen(yes);
+    saveRecordingChoice(appointmentId, yes);
+  };
+  const record = chosen ?? profile.data?.recordCalls ?? false;
   const home = homePathFor(isDoctor ? "DOCTOR" : "PATIENT");
   // each dashboard's first section: the doctor's Today, the patient's Home
   const homeLabel = isDoctor ? "Today" : "Home";
@@ -128,7 +146,7 @@ export default function ConsultationRoom({
           home={home}
           onJoin={join}
           record={isDoctor ? undefined : record}
-          onRecord={setChosen}
+          onRecord={choose}
         />
       )}
 

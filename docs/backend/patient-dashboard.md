@@ -21,7 +21,7 @@ review that decides whether a new patient may book their first consultation.
 | PATCH | `/api/patient/profile` | exists | `patientProfileService.updatePersonalDetails` | Profile, Personal details |
 | PATCH | `/api/patient/health-profile` | exists | `patientProfileService.updateHealthDetails` | Profile, Health profile |
 | PATCH | `/api/patient/reminders` | exists | `patientProfileService.updateReminderSettings` | Profile, Reminders |
-| PATCH | `/api/patient/privacy` | exists | `patientProfileService.updatePrivacyConsent` | Profile, Privacy and security |
+| PATCH | `/api/patient/privacy` | exists | `patientProfileService.updatePrivacyConsent`, `updateRecordCalls` (`{ recordCalls }`, the call recording consent, 5 Dec 2026) | Profile, Privacy and security |
 | POST | `/api/patient/support` | exists | `patientProfileService.contactSupport` | Profile, Help and support |
 | POST | `/api/auth/logout` | exists | `authService.logout` | Profile, Sign out |
 | GET | `/api/trackers/weight` | PROPOSED | `trackerService.listWeightReadings` | Home, weight card |
@@ -110,8 +110,9 @@ preselected. `data: null` (or a 404) when there is none.
 - **Eligibility stages** (`src/types/eligibility.ts`): `NOT_STARTED`, `AWAITING_PAYMENT`,
   `LAB_SCHEDULED`, `SAMPLE_COLLECTED`, `UNDER_REVIEW`, `APPROVED`, `NOT_APPROVED`. The backend moves
   them: `POST /api/reports` with `purpose: "ELIGIBILITY"` -> `UNDER_REVIEW`; a paid `LAB_BOOKING` ->
-  `LAB_SCHEDULED`; Redcliffe's sample and report webhooks -> `SAMPLE_COLLECTED`, then `UNDER_REVIEW`;
-  the back office -> `APPROVED` or `NOT_APPROVED` (with `reviewNote`, which the patient reads as is).
+  `LAB_SCHEDULED`; Redcliffe's sample and report webhooks -> `SAMPLE_COLLECTED`, then straight to `APPROVED`
+  (our own lab's report is approved by itself, 5 Dec 2026); for an uploaded report the back office -> `APPROVED` or
+  `NOT_APPROVED` (with `reviewNote`, which the patient reads as is).
   While `AWAITING_PAYMENT`, `LAB_SCHEDULED` or `SAMPLE_COLLECTED`, Home also calls
   `GET /api/labs/bookings/:labBookingId` for the collection time.
 - `consultationPaid: true` means the first consultation is prepaid (care package); see

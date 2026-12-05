@@ -26,14 +26,13 @@ import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
 import { body, fail, intParam, ok, todayIST } from "../lib/http.ts";
 import { type AuthUser, liveOnly, livePatient, noTests, requireDesk, requireUser } from "../lib/auth.ts";
-import { setEligibility } from "../lib/eligibility.ts";
+import { decideReview } from "../lib/eligibility.ts";
 import { downloadFile, signedUrl, uploadFile } from "../lib/storage.ts";
 import { MIME, sniff } from "../lib/fileCheck.ts";
 import { bookingQuery, refreshAtLab, simulateLab, toLabBooking } from "./labs.ts";
 import { reportsOf } from "./patient.ts";
 import { env } from "../lib/env.ts";
 import { redcliffeLive } from "../integrations/redcliffe.ts";
-import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
 
 export const adminRoutes = new Hono();
@@ -78,7 +77,9 @@ async function reviews(me: AuthUser, only?: number) {
   const toReview = (r: Record<string, unknown>) => ({
     patientId: r.user_id, name: r.name ?? "", mobile: r.mobile, age: r.age_years ?? null, gender: r.gender ?? null,
     path: r.path, stage: r.stage, note: r.review_note ?? null, labBookingId: r.lab_booking_id ?? null,
-    waitingSince: ist(r.updated_at), decidedAt: ist(r.reviewed_at), decidedBy: r.reviewed_by_name ?? null,
+    waitingSince: ist(r.updated_at), decidedAt: ist(r.reviewed_at),
+    // decided with nobody's name: our own lab's report, approved by itself (5 Dec 2026)
+    decidedBy: r.reviewed_by_name ?? (r.reviewed_at && r.stage === "APPROVED" ? "Approved automatically (our own lab)" : null),
   });
   const withReports = await Promise.all(rows.map(async (r) => ({
     ...toReview(r),
@@ -183,16 +184,8 @@ adminRoutes.post("/admin/reviews/:patientId", async (c) => {
   if (decision === "NOT_APPROVED" && !note) fail(400, "Add a short note for the patient on what happens next.");
   const [e] = await sql`select stage from eligibility where user_id = ${patientId}`;
   if (!e || !["UNDER_REVIEW", "APPROVED", "NOT_APPROVED"].includes(e.stage)) fail(409, "This patient has nothing to review yet.");
-  const messages = await sql.begin(async (tx) => {
-    await setEligibility(tx, patientId, { stage: decision!, review_note: note || null });
-    await tx`update eligibility set reviewed_by = ${me.id}, reviewed_at = now() where user_id = ${patientId}`;
-    // the patient's Reports tab shows the decision on the reports it was made from
-    await tx`update reports r set review_status = ${decision!}, review_note = ${note || null}
-      from eligibility e where e.user_id = ${patientId} and r.user_id = e.user_id
-        and (r.purpose = 'ELIGIBILITY' or (r.lab_booking_id is not null and r.lab_booking_id = e.lab_booking_id))`;
-    // the patient hears the outcome on WhatsApp: book now, or read the note (the note itself stays in the app)
-    return await notices.within(tx, (sp) => notices.reviewDecided(sp, patientId, decision!));
-  });
+  // the patient hears the outcome on WhatsApp: book now, or read the note (the note itself stays in the app)
+  const messages = await sql.begin((tx) => decideReview(tx, patientId, decision!, { note, by: me.id }));
   await sendNow(messages);
   return ok(c, null, decision === "APPROVED" ? "Approved" : "Marked not approved");
 });
