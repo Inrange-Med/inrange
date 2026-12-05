@@ -4,7 +4,7 @@
  *   PATCH /api/patient/profile          personal details { fullName, email, phone, age }
  *   PATCH /api/patient/health-profile   health details { conditions, height, weight, bmi }
  *   PATCH /api/patient/reminders        reminder settings { remindersEnabled, whatsappReminders, emailReminders }
- *   PATCH /api/patient/privacy          data-sharing consent { consentGiven }
+ *   PATCH /api/patient/privacy          data-sharing consent { consentGiven }, or call recording { recordCalls }
  *   POST  /api/patient/support          a message to support { subject, message }
  */
 
@@ -101,6 +101,14 @@ export async function updatePrivacyConsent(consentGiven: boolean) {
   await apiRequest("/api/patient/privacy", {
     method: "PATCH",
     body: { consentGiven },
+  });
+}
+
+/** The call recording consent for every call: off, each Join screen's box starts empty (client, 5 Dec 2026). */
+export async function updateRecordCalls(recordCalls: boolean) {
+  await apiRequest("/api/patient/privacy", {
+    method: "PATCH",
+    body: { recordCalls },
   });
 }
 

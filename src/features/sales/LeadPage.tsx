@@ -113,6 +113,18 @@ const CONSULT: Record<LeadDetail["consultations"][number]["status"], string> = {
   NoShow: "No one joined",
 };
 
+/** Whether the call is recorded (5 Dec 2026): before it, the patient's answer; after it, what came of it. */
+const RECORDING: Record<
+  LeadDetail["consultations"][number]["recording"],
+  string
+> = {
+  AGREED: "Recording: they have agreed",
+  SAID_NO: "Recording: they said no",
+  NOT_ASKED: "Recording: they have not been asked yet",
+  RECORDED: "Recorded",
+  NOT_RECORDED: "Not recorded",
+};
+
 const planLabel = (plan: PlanOnSale) =>
   `${plan.months} months, ${formatRupees(plan.priceRupees)}`;
 
@@ -263,6 +275,8 @@ function ConsultPanel({
   const toast = useToast();
   const { lead } = data;
   const booked = data.consultations.find((a) => a.joinable) ?? null;
+  // with none to come, the last one says whether it was recorded
+  const last = booked ? null : (data.consultations[0] ?? null);
   const [moving, setMoving] = useState(false);
   const days = bookingDays();
   const [date, setDate] = useState(days[0].value);
@@ -402,6 +416,11 @@ function ConsultPanel({
       <h2 id="consult-h" className={surfaceStyles.h2}>
         Consultation
       </h2>
+      {last?.recording && (
+        <p className={surfaceStyles.muted}>
+          Last consultation: {RECORDING[last.recording]}
+        </p>
+      )}
       {booked ? (
         <div className={p.form}>
           <div>
@@ -412,6 +431,11 @@ function ConsultPanel({
                 : "Follow-up"}{" "}
               with {booked.doctorName}. The patient and the doctor were told.
             </p>
+            {booked.recording && (
+              <p className={surfaceStyles.muted}>
+                {RECORDING[booked.recording]}
+              </p>
+            )}
           </div>
           {moving
             ? picker

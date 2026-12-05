@@ -208,9 +208,14 @@ On 404 the chat opens empty and says "Earlier messages are not shown here yet."
 - **The video room stays open** (3 Dec 2026 call): the slot is the doctor's 20 minutes, then the counsellor carries
   on in the same call, about an hour in all. Nothing closes the room at the slot's end: only the doctor's End (or an
   admin's cancel). Join stays on the patient's screens, and the doctor's page shows the call open, for 90 minutes
-  from the start, so anyone who drops can rejoin. Recording: the Join screen's "Record this call" starts ticked when
-  the patient agreed to recording at sign-up (`recordCalls` on `GET /api/patient/profile`); their choice there, sent
-  as `?record=1|0`, is the one relied on for the call.
+  from the start, so anyone who drops can rejoin. Recording: the Join screen's "Record this call" starts ticked for
+  every patient except one who unticked the recording consent at sign-up or turned it off in Profile, Privacy and
+  security (`recordCalls` on `GET /api/patient/profile`; a patient who signed up before 4 Dec 2026 has no consent row
+  and counts as not having said no). The patient can always untick it for that call; their choice, sent as
+  `?record=1|0`, is what counts, and `?record=0` stops a running recording. The choice for a call is kept on the device
+  (`lib/consultations/recordingChoice.ts`), so a box unticked stays unticked on a rejoin. Decided by the client on 5 Dec 2026
+  ("automate it, no manual task", aiming for 95% of calls recorded) against the 5 Dec security review's advice: a box
+  that arrives ticked is a weak consent under the DPDP Act 2023 s.6. Counsel to confirm.
 - **Socket.** Please stamp `sentAt` on every message emitted (the app stamps the arrival time when
   it is missing).
 - **Not proposed:** cancelling a consultation (the design has no cancel action for consultations).

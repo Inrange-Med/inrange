@@ -213,11 +213,18 @@ own tab and is out of In progress and On a plan. All of it in the browser (`src/
 
 ### Call recording consent
 The AI scribe consent is gone. `RECORDING` ("Call recording") is the first optional consent, ticked by default on
-the free check and in onboarding, and the patient can untick it (consent wording version `2026-12`). With it, the
-Join screen's "Record this call" starts ticked (`GET /api/patient/profile` `recordCalls`); the patient can untick it
-for that call, and `?record=1|0` on the join is what counts. A pre-ticked box is a weak consent under the DPDP Act
-2023, which asks for a clear affirmative action, so the per-call yes on the Join screen is the one relied on (counsel
-to confirm).
+the free check and in onboarding, and the patient can untick it (consent wording version `2026-12`). Client, 5 Dec
+2026 ("automate it, no manual task"): the Join screen's "Record this call" starts ticked for everyone except a patient
+who unticked it at sign-up or turned it off in their profile (`GET /api/patient/profile` `recordCalls`); the patient
+can untick it for that call, and `?record=1|0` on the join is what counts. Decided against the 5 Dec security
+review's advice (a box that arrives ticked is a weak consent under the DPDP Act 2023 s.6); counsel to confirm.
+
+The lead's page (salesperson and admin) says it in one line under the consultation: each entry of `consultations` on
+`GET /api/sales/patients/:id` carries `recording`. Before the call: `AGREED` ("Recording: they have agreed", their yes
+on the Join screen or the sign-up consent), `SAID_NO` ("they said no", unticked on the Join screen or at sign-up, or
+off in the profile), `NOT_ASKED` ("they have not been asked yet", signed up before 4 Dec 2026 and not joined yet).
+After it (no longer joinable): `RECORDED` or `NOT_RECORDED`, from the same rule as admin's calls list
+(`recordingState`, `routes/ops.ts`).
 
 ## Access (5 Dec 2026)
 

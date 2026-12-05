@@ -60,9 +60,9 @@ const CONSENTS = [
     more: "Your doctor may decide a video consultation is not enough and ask you to see someone in person. InRange is not for emergencies: call 112.", required: true },
   // 3 Dec 2026 call: the AI scribe is gone (a consent given to it earlier stays on record, and drops at the next
   // consent save); call recording comes first of the optional ones, ticked for the patient, who can untick it.
-  // A pre-ticked box is a weak consent under the DPDP Act 2023 (it asks for a clear affirmative action): this one only
-  // starts the Join screen's question at yes, and the yes relied on is the one given there, for each call
-  // (routes/care.ts). Counsel to confirm.
+  // Client, 5 Dec 2026: unticked here (or turned off in the profile) is the only no; everyone else's Join screen box
+  // arrives ticked, and the patient can always untick it for that call (recordingAnswer, routes/care.ts). A pre-ticked
+  // box is a weak consent under the DPDP Act 2023 s.6 (5 Dec security review). Counsel to confirm.
   { type: "RECORDING", title: "Call recording", line: "Record my video consultations so my care team can watch them again.",
     more: "Before each call you are asked again, and you can say no for that call. Only your care team can watch a recording, and it is kept for 15 days. If you say no, nothing about your care changes.", required: false },
   // optional (DPDP Act 2023 and WhatsApp's opt-in rule): without it nothing goes to WhatsApp, and the app shows everything
@@ -96,6 +96,21 @@ async function ensureProfile(userId: number) {
 
 async function activeConsents(userId: number) {
   return await sql`select consent_type, version from consents where user_id = ${userId} and revoked_at is null`;
+}
+
+/**
+ * The patient's standing answer about call recording. AGREED: an active RECORDING consent. SAID_NO: they unticked it
+ * at a sign-up that offered it (no row, beside a TERMS consent given to version 2026-12 or later, from 4 Dec 2026) or
+ * turned it off later (a row taken back). NOT_ASKED: they signed up before it was offered, so there is no row, and
+ * that is no no. Client, 5 Dec 2026: every Join screen's recording box starts ticked unless SAID_NO.
+ */
+export async function recordingAnswer(userId: number): Promise<"AGREED" | "SAID_NO" | "NOT_ASKED"> {
+  const [r] = await sql`
+    select coalesce(bool_or(consent_type = 'RECORDING' and revoked_at is null), false) as yes,
+           coalesce(bool_or(consent_type = 'RECORDING'), false) as answered,
+           coalesce(bool_or(consent_type = 'TERMS' and version >= '2026-12'), false) as offered
+    from consents where user_id = ${userId}`;
+  return r.yes ? "AGREED" : r.answered || r.offered ? "SAID_NO" : "NOT_ASKED";
 }
 
 patientRoutes.get("/onboarding/config", async (c) => {
@@ -303,8 +318,9 @@ patientRoutes.get("/patient/profile", async (c) => {
     whatsappReminders: consents.some((x) => x.consent_type === "WHATSAPP"),
     emailReminders: reminders.emailReminders ?? false,
     consentGiven: privacy.consentGiven ?? consents.some((x) => x.consent_type === "HEALTH_DATA"),
-    // the sign-up's call recording consent: the Join screen's question starts at yes with it (routes/care.ts)
-    recordCalls: consents.some((x) => x.consent_type === "RECORDING"),
+    // the Join screen's recording box starts ticked unless they said no at sign-up or here (client, 5 Dec 2026);
+    // the Privacy and security switch shows the same
+    recordCalls: (await recordingAnswer(me.id)) !== "SAID_NO",
   });
 });
 
@@ -373,6 +389,22 @@ patientRoutes.patch("/patient/privacy", async (c) => {
   const me = await requirePatient(c);
   const b = await body(c);
   await ensureProfile(me.id);
+  // the call recording switch (client, 5 Dec 2026), the RECORDING consent itself: off is a no for every call (each Join
+  // screen's box then starts empty), on gives it again. Only the switch sent changes.
+  if (typeof b.recordCalls === "boolean") {
+    await sql.begin(async (tx) => {
+      if (b.recordCalls) {
+        const [active] = await tx`select 1 from consents where user_id = ${me.id} and consent_type = 'RECORDING' and revoked_at is null`;
+        if (!active) await tx`insert into consents (user_id, consent_type, version) values (${me.id}, 'RECORDING', ${CONSENT_VERSION})`;
+        return;
+      }
+      await tx`update consents set revoked_at = now() where user_id = ${me.id} and consent_type = 'RECORDING' and revoked_at is null`;
+      // signed up before it was offered: no row to take back, so a row taken back at once records the no
+      const [had] = await tx`select 1 from consents where user_id = ${me.id} and consent_type = 'RECORDING'`;
+      if (!had) await tx`insert into consents (user_id, consent_type, version, revoked_at) values (${me.id}, 'RECORDING', ${CONSENT_VERSION}, now())`;
+    });
+    if (typeof b.consentGiven !== "boolean") return ok(c, { recordCalls: b.recordCalls }, "Recording choice saved");
+  }
   await sql`update patient_profiles set privacy = ${sql.json({ consentGiven: Boolean(b.consentGiven) })}, updated_at = now()
             where user_id = ${me.id}`;
   return ok(c, { consentGiven: Boolean(b.consentGiven) }, "Privacy choice saved");
