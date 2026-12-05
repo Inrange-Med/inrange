@@ -1,4 +1,4 @@
-import { usePreventScreenCapture } from "expo-screen-capture";
+import { usePrivateScreen } from "@m/lib/usePrivateScreen";
 import { router } from "expo-router";
 import { useState } from "react";
 import { longDate } from "@/lib/format/dateTime";
@@ -28,7 +28,7 @@ async function loadReports() {
  * Uploading is its own screen (reports/upload). Screenshots are blocked (these are lab results).
  */
 export default function Reports() {
-  usePreventScreenCapture();
+  usePrivateScreen();
   const state = useLoad(loadReports);
   const [opening, setOpening] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

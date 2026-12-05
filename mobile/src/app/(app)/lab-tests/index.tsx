@@ -1,4 +1,4 @@
-import { usePreventScreenCapture } from "expo-screen-capture";
+import { usePrivateScreen } from "@m/lib/usePrivateScreen";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { useNow } from "@/hooks/useNow";
@@ -45,7 +45,7 @@ function OngoingCard({ booking, now }: { booking: LabBooking; now: number }) {
  */
 export default function LabTests() {
   // test names and statuses are health information: no screenshots or screen recording here
-  usePreventScreenCapture();
+  usePrivateScreen();
   const bookings = useLoad(listMyLabBookings);
   const now = useNow();
   const all = bookings.data ?? [];

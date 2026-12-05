@@ -20,7 +20,7 @@ loading (Skeleton), empty (Empty with the next step), error (Notice with a retry
 
 ## Safety (from the plan's FMEA)
 - Never cache prescriptions, doses or results for offline display; `useLoad` always fetches.
-- Prescriptions and lab results: block screenshots on that screen (`expo-screen-capture` `usePreventScreenCapture()`).
+- Prescriptions and lab results: block screenshots on that screen (`usePrivateScreen()` from `@m/lib/usePrivateScreen`; it allows capture only on the 10.0.2.2 emulator test build).
 - Payment buttons stay `busy` until the server answers; never charge twice.
 - Under-18: onboarding blocks it, as the web does.
 - Nothing that looks like health data in console logs.

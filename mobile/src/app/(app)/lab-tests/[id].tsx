@@ -1,4 +1,4 @@
-import { usePreventScreenCapture } from "expo-screen-capture";
+import { usePrivateScreen } from "@m/lib/usePrivateScreen";
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
@@ -36,7 +36,7 @@ function rescheduleBlock(booking: LabBooking) {
  * Refreshed every minute while under way. Screenshots are blocked (the report is a lab result).
  */
 export default function LabBookingScreen() {
-  usePreventScreenCapture();
+  usePrivateScreen();
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const resource = useLoad(() => getLabBooking(id), [id]);
   const now = useNow();

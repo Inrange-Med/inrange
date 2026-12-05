@@ -1,4 +1,4 @@
-import { usePreventScreenCapture } from "expo-screen-capture";
+import { usePrivateScreen } from "@m/lib/usePrivateScreen";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -18,7 +18,7 @@ const year = (iso: string) => new Date(iso).getFullYear();
  * WhatsApp or Home) marks that prescription. Screenshots are blocked here.
  */
 export default function Prescriptions() {
-  usePreventScreenCapture();
+  usePrivateScreen();
   const { rx: linked } = useLocalSearchParams<{ rx?: string }>();
   const list = useLoad(listMyPrescriptions);
   const [opening, setOpening] = useState<string | null>(null);

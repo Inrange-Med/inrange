@@ -1,4 +1,4 @@
-import { usePreventScreenCapture } from "expo-screen-capture";
+import { usePrivateScreen } from "@m/lib/usePrivateScreen";
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
@@ -319,7 +319,7 @@ function PrescriptionDetails({ prescription }: { prescription: Prescription }) {
  * Screenshots are blocked (it names medicines and doses).
  */
 export default function Care() {
-  usePreventScreenCapture();
+  usePrivateScreen();
   const params = useLocalSearchParams<{ rx?: string; order?: string }>();
   const now = useNow();
   const appointments = useLoad(listMyAppointments);

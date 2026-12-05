@@ -1,4 +1,4 @@
-import { usePreventScreenCapture } from "expo-screen-capture";
+import { usePrivateScreen } from "@m/lib/usePrivateScreen";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useNewAddressForm } from "@/features/lab-booking/useNewAddressForm";
@@ -154,7 +154,7 @@ function DeliveryAddress({ address, onChoose }: { address: MedicineCart["address
  * opens checkout with pay=now. "I already have these" stops the reminders. Screenshots are blocked.
  */
 export default function Cart() {
-  usePreventScreenCapture();
+  usePrivateScreen();
   const plan = useLoad(loadCarePlan);
   const [edited, setEdited] = useState<MedicineCart | null>(null);
   const [saving, setSaving] = useState(false);
