@@ -5,6 +5,8 @@
   says and any reason to look closely), and the decision. Waiting, it
   shows Approve and Not approved; Not approved asks for a note first (the patient sees it). Decided,
   it shows the decision, the note, who and when, and Change decision opens the same two actions.
+  On admin's Reviews, and (4 Dec 2026) wherever a patient's blood reports are shown to an admin
+  (BloodReports: the lead's page, the patient's sheet).
 */
 
 import { useState } from "react";

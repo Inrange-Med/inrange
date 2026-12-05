@@ -106,6 +106,9 @@ marked paid when the payment verifies.
 2. Checkout `purpose=LAB_BOOKING&referenceId=<row id>`: the order refuses (409) if the hold has under 2 min left. On verify: `confirmBooking(partnerId, true)` -> `BOOKED`, eligibility `LAB_SCHEDULED`.
 3. Hold expired before payment ("Temporary booking id has been expired and cancelled."): `createBooking` again with the same slot and confirm; if that fails, `EXPIRED` and refund in full. Never leave a paid row without a Redcliffe booking. Unpaid rows past `hold_expires_at` become `EXPIRED`.
 4. Webhooks (`POST /api/webhooks/redcliffe`, find the row by `data.client_refid`, else `data.booking_id`; store the raw body; never move a row backwards): `phleboassigned` -> `COLLECTOR_ASSIGNED` (reschedule and cancel now blocked); `phlebo_started_journey`/`phlebo_end_journey` -> refresh tracking; `pickup` -> `SAMPLE_COLLECTED` (eligibility `SAMPLE_COLLECTED`); `resample` -> `BOOKED`; `samplesync`/`partialreport` -> `PROCESSING`; `rescheduled` -> new date/slot; `cancelled` -> `CANCELLED`.
+   A missed webhook is caught by `refreshAtLab` (`routes/labs.ts`, 4 Dec 2026): every real booked collection whose day
+   has come (in the last 14 days) is asked about from the scheduler every 5 minutes, admin's Reviews and the lead's
+   page, so a pickup that was never sent no longer leaves the booking "booked" with its report unseen.
 5. `consolidatereport` -> `REPORT_READY`; store `Report_url`; add a `reports` row (`source: LAB_BOOKING`). For a care-package booking the row has `purpose: ELIGIBILITY`, `reviewStatus: UNDER_REVIEW`, and eligibility moves to `UNDER_REVIEW` (the back office then approves or not; reports.md). `reportvalues` -> store the values (`getDigitalReport` reads them on demand; the app shows no values yet).
 6. Reschedule: at most 2, only while `BOOKED` (`reschedulesLeft` = 2 - count). Cancel a confirmed booking: only while `BOOKED`; Redcliffe charges for it.
 

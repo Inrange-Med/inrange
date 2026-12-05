@@ -5,12 +5,15 @@
 // "real data only" on (lib/auth.ts liveOnly) never sees a test lead.
 // What a salesperson sees of a lead is what the team's own sheet tracks: contact, BMI, what they paid, where their
 // blood test and report stand, the consultation and its doctor, whether a prescription was sent and whether it has
-// a GLP-1 medicine, the plan, and their own call notes. Never a report, a lab value, a PDF or the doctor's notes.
+// a GLP-1 medicine, the plan, where the lead came from, and their own call notes. Since 3 Dec 2026 (the range
+// report) their lab values, and since 4 Dec 2026 their blood reports (opened through /files, logged). Never the
+// prescription's PDF or the doctor's notes.
 //   GET  /sales/me                              who I am, my place on the team and my numbers
 //   GET  /sales/plans                           the plans on sale: price, what each includes, the discount I may give
-//   GET  /sales/patients?q=&salespersonId=      the leads, the ones to act on first
-//   GET  /sales/patients/:patientId             one lead, end to end
-//   GET  /sales/numbers                         the last 7 days: new leads, calls, links sent, payments
+//   GET  /sales/patients?q=&salespersonId=      the leads, the ones to act on first; each with `source` and `campaign`
+//   GET  /sales/patients/:patientId             one lead, end to end, with `reports` (their blood reports)
+//   GET  /sales/numbers                         the last 7 days: new leads (and how many from ads), calls, links sent,
+//                                               payments
 //   POST /sales/patients/:patientId/updates     { callStatus?, reason?, remark?, followUpOn? } a note after a call:
 //                                               FOLLOW_UP needs followUpOn, LOST needs reason
 //   PUT  /sales/patients/:patientId/sale-form   { condition, programme, note } the sales form, after the payment
@@ -22,9 +25,11 @@
 //   POST /sales/payment-links/:id/cancel        withdraws one nobody paid
 //   POST /sales/patients/:patientId/sale        { planId, paymentId, coachPreference?, note? }: a Razorpay payment
 //                                               already made another way; the plan starts once Razorpay confirms it
-//   GET  /sales/patients/:patientId/slots?date=&doctorId=   whether a consultation can be booked for them, with whom,
-//                                               and the free times that day; opensOn: a follow-up's first day
-//   POST /sales/patients/:patientId/consultations   { slotId } books it: the first one, or a follow-up with their doctor
+//   GET  /sales/patients/:patientId/slots?date=&doctorId=   with whom a consultation can be booked for them, the free
+//                                               times that day, `notes` (what is still open, in words); opensOn: a
+//                                               follow-up's first day
+//   POST /sales/patients/:patientId/consultations   { slotId } books it: the first one at any time, or a follow-up with
+//                                               their doctor
 //   POST /sales/consultations/:id/move          { slotId } another time with the same doctor
 //   GET  /sales/consultations/:id/join          my link into a lead's video call (the salesperson joins after the doctor)
 //   GET  /sales/team                            the sales team, to give a lead to (an admin or a sales lead)
@@ -40,10 +45,11 @@ import * as links from "../lib/paymentLinks.ts";
 import { callLink } from "../lib/callLinks.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
-import { callBy } from "../lib/leads.ts";
-import { CONDITIONS, EXPERIENCES } from "./patient.ts";
+import { callBy, sourceLabel } from "../lib/leads.ts";
+import { CONDITIONS, EXPERIENCES, reportsOf } from "./patient.ts";
 import { bookableDate, prepareSlots } from "./care.ts";
-import { bookAppointment, checkFollowUp, followUpFrom, followUpWords, sameSide } from "../lib/booking.ts";
+import { refreshAtLab } from "./labs.ts";
+import { bookForPatient, checkFollowUp, followUpFrom, followUpWords, sameSide } from "../lib/booking.ts";
 import { addDays } from "../lib/hours.ts";
 
 export const salesRoutes = new Hono();
@@ -113,7 +119,7 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
       case when pp.conditions is not null or pp.no_conditions then pp.conditions else cap.data->'conditions' end as "conditionList",
       pp.conditions_text as "conditionsText", (pp.no_conditions or coalesce((cap.data->>'noConditions')::boolean, false)) as "noConditions",
       case when cardinality(coalesce(pp.weight_loss_experience, '{}')) > 0 then to_jsonb(pp.weight_loss_experience) else cap.data->'experience' end as "experienceList",
-      cap.data->>'firstStep' as "firstStep",
+      cap.data->>'firstStep' as "firstStep", cap.data->'source' as "sourceData",
       -- the Nano plan: the first payment (the consultation and the blood tests), and a link sent for it
       (coalesce(e.lab_credit, false) or coalesce(e.consultation_paid, false) or np.at is not null) as "nanoPaid", ${iso("np.at")} as "nanoPaidAt",
       nl.amount_paise / 100 as "nanoLinkRupees", ${iso("nl.created_at")} as "nanoLinkAt",
@@ -188,7 +194,10 @@ async function leads(x: Ctx, opts: { q?: string; only?: number; salespersonId?: 
       : ((r.conditionList ?? []) as { code: string; otherText?: string }[])
         .map((k) => (k.code === "OTHER" ? k.otherText || "Other" : CONDITIONS.find((x) => x.code === k.code)?.label ?? k.code)).join(", ")) || null;
     const triedBefore = ((r.experienceList ?? []) as string[]).map((k) => EXPERIENCES.find((x) => x.code === k)?.label ?? k).join(", ") || null;
-    return { ...r, bmi, conditions, triedBefore, conditionList: undefined, experienceList: undefined, conditionsText: undefined, noConditions: undefined,
+    // where they came from, as one label ("Meta ad", "Direct", "Not recorded"), and the ad's campaign
+    const { source, campaign } = sourceLabel(r.sourceData);
+    return { ...r, bmi, conditions, triedBefore, source, campaign, sourceData: undefined,
+      conditionList: undefined, experienceList: undefined, conditionsText: undefined, noConditions: undefined,
       stage: stageOf(r), formDue: Boolean(r.formDue), glp1Prescribed: r.glp1Prescribed ?? null,
       status: won ? "WON" : r.callStatus ?? null, reason: won ? null : r.reason ?? null, followUpOn: won ? null : r.followUpOn,
       callBy: fresh ? callBy(new Date(r.createdAt)).toISOString() : null, callStatus: undefined, statusAt: undefined };
@@ -228,7 +237,12 @@ salesRoutes.get("/sales/numbers", async (c) => {
         where ${day("paid_at")} = d.day and ${own})::int as rupees
     from generate_series(${todayIST()}::date - 6, ${todayIST()}::date, interval '1 day') as g(ts), lateral (select g.ts::date as day) d
     order by d.day desc`;
-  return ok(c, rows);
+  // the week's new leads with where each came from: how many of each day's came from ads (4 Dec 2026, ads starting)
+  const came = await sql`
+    select to_char(${day("t.created_at")}, 'YYYY-MM-DD') as day, cap.data->'source' as source
+    from (select id as pid, created_at from users where role = 'PATIENT') t left join lead_captures cap on cap.user_id = t.pid
+    where ${day("t.created_at")} >= ${todayIST()}::date - 6 and ${own}`;
+  return ok(c, rows.map((r) => ({ ...r, fromAds: came.filter((x) => x.day === r.day && sourceLabel(x.source).ad).length })));
 });
 
 salesRoutes.get("/sales/plans", async (c) => {
@@ -253,14 +267,14 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
   // Stamped before asking and given 4 seconds, so a slow Razorpay never holds the page.
   const open = await sql`update payment_links set checked_at = now() where patient_id = ${p.id} and status = 'CREATED' and purpose in ('PLAN', 'CARE_PACKAGE')
                          and coalesce(checked_at, created_at) < now() - interval '10 seconds' returning id`;
-  if (open.length)
-    await Promise.race([Promise.all(open.map((l) => links.check(l.id))), new Promise((done) => setTimeout(done, 4000))])
-      .catch((e) => console.error("link check", (e as Error).message));
+  // the lab is asked too (at most every 3 minutes), so a report that is ready shows here without waiting for a webhook
+  await Promise.race([Promise.all([...open.map((l) => links.check(l.id)), refreshAtLab(p.id, 1)]), new Promise((done) => setTimeout(done, 4000))])
+    .catch((e) => console.error("lead refresh", (e as Error).message));
   // a view is logged once in ten minutes: the page reloading itself is not someone opening the lead again
   await sql`insert into audit_log (patient_id, actor_id, action) select ${p.id}, ${x.me.id}, 'Viewed the lead (sales)'
             where not exists (select 1 from audit_log where patient_id = ${p.id} and actor_id = ${x.me.id}
               and action = 'Viewed the lead (sales)' and at > now() - interval '10 minutes')`;
-  const [[lead], calls, [rx], mine, updates, payments, [sale], nano] = await Promise.all([
+  const [[lead], calls, [rx], mine, updates, payments, [sale], nano, reports] = await Promise.all([
     leads(x, { only: p.id }),
     sql`select a.id::text as id, ${starts} as "startsAt", d.full_name as "doctorName", d.id::text as "doctorId", a.status,
           case when a.visit_type = 'FOLLOW_UP' then 'FOLLOW_UP' else 'FIRST' end as "visitType",
@@ -287,6 +301,8 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
           and r.created_at <= sb.created_at order by r.created_at desc limit 1) r on true
         where sb.user_id = ${p.id} and sb.status = 'Active' and sb.ends_at > now() order by sb.ends_at desc limit 1`,
     links.nanoPlan(),
+    // their blood reports with the medical team's review, each opened through /files (4 Dec 2026)
+    reportsOf(p.id),
   ]);
   return ok(c, {
     lead,
@@ -300,6 +316,7 @@ salesRoutes.get("/sales/patients/:patientId", async (c) => {
     updates,
     payments,
     sale: sale ?? null,
+    reports,
   });
 });
 
@@ -428,22 +445,32 @@ salesRoutes.post("/sales/patients/:patientId/sale", async (c) => {
 });
 
 // ---------- booking a consultation for a lead (1 Dec 2026) ----------
-// The salesperson books what the patient could book themselves, on their behalf: the first consultation once the
-// report is reviewed and the Nano plan is paid, and any follow-up, with the doctors on the patient's care team (any
-// doctor while they have none), for a day 25 days or more after the last consultation (lib/booking.ts, 3 Dec 2026
-// call). One consultation waits at a time. Nothing is charged and nothing is waived here.
+// The salesperson books for their lead, on their behalf: the first consultation whatever stands open (4 Dec 2026:
+// the founder and the head of sales could not book a real lead whose report waited for a review nobody could find;
+// "the sales person should be able to just do it manually"), the page saying what is still open; and any follow-up,
+// with the doctors on the patient's care team (any doctor while they have none), for a day 25 days or more after
+// the last consultation (lib/booking.ts, 3 Dec 2026 call). One consultation waits at a time. Nothing is charged
+// here; a first consultation booked before the review or the payment is written to audit_log as such.
 
 /** The days the lead's page offers to book on (today and the six after it). */
 const WEEK = 7;
 
+/** What the medical team's review has not settled yet, in words; null once the report is approved. */
+const reportNote = (stage: string | undefined) =>
+  stage === "APPROVED" ? null
+    : stage === "UNDER_REVIEW" ? "Their blood report has not been reviewed yet."
+    : stage === "NOT_APPROVED" ? "The medical team did not approve their blood report."
+    : "Their blood report is not in yet.";
+
 /**
- * Whether a consultation can be booked for this patient now, in words when it cannot, and with which doctors.
- * `stop`: a reason no booking can be made at all. `opensOn`: the first day a follow-up may be booked for, while it is
- * still to come; `why` says it in words when no day of the coming week can be booked.
+ * With which doctors a consultation can be booked for this patient now. `notes`: what is still open for a first
+ * consultation, in words, never a block. `stop`: a reason no booking can be made at all (one is already booked).
+ * `opensOn`: the first day a follow-up may be booked for, while it is still to come; `why` says it in words when no
+ * day of the coming week can be booked.
  */
 async function bookable(patientId: number) {
   const [[el], [{ past }], [next], team, from] = await Promise.all([
-    sql`select stage, consultation_paid, consultation_used from eligibility where user_id = ${patientId}`,
+    sql`select stage, path, consultation_paid, consultation_used from eligibility where user_id = ${patientId}`,
     sql`select count(*)::int as past from appointments where patient_id = ${patientId} and status <> 'Cancelled'`,
     sql`select 1 from appointments a join doctor_slots s on s.id = a.slot_id
         where a.patient_id = ${patientId} and a.status in ('Booked', 'InProgress') and ${ahead} limit 1`,
@@ -452,16 +479,20 @@ async function bookable(patientId: number) {
     followUpFrom(sql, patientId),
   ]);
   const first = past === 0;
-  const stop = next ? "A consultation is already booked. Change its time instead."
-    : !first ? null
-    : el?.stage !== "APPROVED" ? "The first consultation is booked once the report is reviewed."
-    : !el.consultation_paid || el.consultation_used ? "The first consultation is booked once the Nano plan is paid."
-    : null;
+  const unreviewed = first ? reportNote(el?.stage) : null;
+  const unpaid = first && !(el?.consultation_paid && !el.consultation_used);
+  // someone who sent their own report pays for the consultation alone; everyone else, the Nano plan
+  const unpaidWords = el?.path === "OWN_REPORT" ? "The first consultation is not paid yet." : "The Nano plan is not paid yet.";
+  const notes = [unreviewed, unpaid && unpaidWords].filter((n): n is string => Boolean(n));
+  const stop = next ? "A consultation is already booked. Change its time instead." : null;
   const opensOn = from && from > todayIST() ? from : null;
   const why = stop ?? (opensOn && opensOn >= addDays(todayIST(), WEEK) ? followUpWords(opensOn) : null);
   // real patients meet real doctors only, test patients test doctors (lib/booking.ts sameSide)
   const doctors = team.length ? team : await sql`select d.id::text as id, d.full_name as name from doctors d where d.active and ${sameSide("d.id", patientId)} order by d.full_name`;
-  return { first, why, stop, opensOn, doctors: doctors as unknown as { id: string; name: string }[] };
+  // for the audit line: what this booking goes ahead of
+  const early = [unreviewed && (el?.stage === "NOT_APPROVED" ? "with the report not approved" : "before the report was reviewed"),
+    unpaid && "before payment"].filter(Boolean).join(" and ");
+  return { first, why, stop, notes, early, opensOn, doctors: doctors as unknown as { id: string; name: string }[] };
 }
 
 /** The free times on a day with these doctors, one per start time (the first doctor listed wins a tie). */
@@ -479,7 +510,7 @@ const freeSlots = async (date: string, doctorIds: number[]) => {
 salesRoutes.get("/sales/patients/:patientId/slots", async (c) => {
   const x = await seller(c);
   const p = await customer(x, intParam(c.req.param("patientId"), "lead"));
-  const { stop: _, ...can } = await bookable(p.id);
+  const { stop: _, early: __, ...can } = await bookable(p.id);
   const date = bookableDate(c.req.query("date") ?? todayIST());
   // one doctor when asked for (and theirs to book with), else any of them; no times on a day before a follow-up opens
   const asked = c.req.query("doctorId");
@@ -498,13 +529,15 @@ salesRoutes.post("/sales/patients/:patientId/consultations", async (c) => {
     const [slot] = await tx`select s.doctor_id, d.full_name from doctor_slots s join doctors d on d.id = s.doctor_id and d.active where s.id = ${slotId}`;
     if (!slot || !can.doctors.some((d) => Number(d.id) === slot.doctor_id)) fail(400, "Choose one of their doctor's times.");
     await checkFollowUp(tx, p.id, slotId);
-    const booked = await bookAppointment(tx, { patientId: p.id, slotId, prepaid: can.first });
-    if (can.first) await tx`update eligibility set consultation_used = true where user_id = ${p.id}`;
-    await tx`insert into audit_log (patient_id, actor_id, action) values (${p.id}, ${x.me.id}, ${`Booked a consultation with ${slot.full_name} for the patient (sales)`})`;
+    // exactly as admin's booking (routes/ops.ts): a paid first consultation is now used, the care team keeps its doctor
+    const booked = await bookForPatient(tx, { patientId: p.id, slotId, doctorId: slot.doctor_id, by: x.me.id });
+    await tx`insert into audit_log (patient_id, actor_id, action) values (${p.id}, ${x.me.id},
+               ${`Booked a consultation with ${slot.full_name} for the patient (sales)${can.early ? `, ${can.early}` : ""}`})`;
     return { appointmentId: booked.appointmentId, messages: await notices.within(tx, (sp) => notices.appointmentBooked(sp, booked.appointmentId)) };
   });
   await sendNow(messages);
-  return ok(c, { appointmentId: String(appointmentId) }, "Consultation booked. The patient and the doctor were told.");
+  return ok(c, { appointmentId: String(appointmentId), notes: can.notes },
+    ["Consultation booked. The patient and the doctor were told.", ...can.notes].join(" "));
 });
 
 salesRoutes.post("/sales/consultations/:id/move", async (c) => {

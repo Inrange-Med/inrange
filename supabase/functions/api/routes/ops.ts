@@ -65,7 +65,7 @@ import { ist, lineOf, lineView } from "../lib/prescriptions.ts";
 import { packsFor } from "../lib/medicineSearch.ts";
 import { onPlan as hasPlan, pendingPlan, startPlan } from "../lib/pharmacy.ts";
 import * as careTeam from "../lib/careTeam.ts";
-import { bookAppointment, checkSide, followUpFrom } from "../lib/booking.ts";
+import { bookForPatient, checkSide, followUpFrom } from "../lib/booking.ts";
 import * as notices from "../lib/notices.ts";
 import { sendNow } from "../lib/notify.ts";
 import { endRoom, hmsLive, recordingLink } from "../integrations/hms.ts";
@@ -680,12 +680,8 @@ opsRoutes.post("/admin/medicine/patients/:patientId/consultations", async (c) =>
   const { appointmentId, messages } = await sql.begin(async (tx) => {
     const [slot] = await tx`select s.doctor_id, d.full_name from doctor_slots s join doctors d on d.id = s.doctor_id and d.active where s.id = ${slotId}`;
     if (!slot) fail(400, "That time was not found.");
-    const booked = await bookAppointment(tx, { patientId: p.id, slotId, reason: typeof b.reason === "string" ? b.reason.slice(0, 300) : null, prepaid: true });
-    // a first consultation the patient paid for is now used; one booked without payment is the team's decision
-    await tx`update eligibility set consultation_used = true where user_id = ${p.id} and consultation_paid and not consultation_used`;
-    // a patient who already has doctors books only with them, so this doctor joins the team
-    const [has] = await tx`select 1 from care_team_doctors where patient_id = ${p.id} limit 1`;
-    if (has) await careTeam.addDoctor(tx, p.id, slot.doctor_id, me.id);
+    const booked = await bookForPatient(tx, { patientId: p.id, slotId, doctorId: slot.doctor_id, by: me.id,
+      reason: typeof b.reason === "string" ? b.reason.slice(0, 300) : null });
     if (seller)
       await tx`insert into patient_profiles (user_id, salesperson, salesperson_id) values (${p.id}, ${seller.full_name}, ${seller.id})
                on conflict (user_id) do update set salesperson = excluded.salesperson, salesperson_id = excluded.salesperson_id`;

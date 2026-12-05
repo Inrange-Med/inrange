@@ -2,6 +2,9 @@
 // leaves test patients out of the reviews and test doctors out of the Doctors list.
 //   GET   /admin/reviews                      waiting eligibility reviews (oldest first), the last 20 decided, and
 //                                             patients still waiting on a home blood test (awaitingLab)
+//   GET   /admin/reviews/waiting              { waiting }: how many wait, for the count on the menu
+//   GET   /admin/patients/:patientId/review   { review | null, reports }: one patient's review (as on the list) and
+//                                             every report on their record, for the lead's page and the patient's sheet
 //   POST  /admin/reviews/:patientId           { decision: "APPROVED" | "NOT_APPROVED", note? }
 //   POST  /admin/lab-bookings/:id/simulate    { event: SAMPLE_COLLECTED | REPORT_READY } dry runs only (labSimulation)
 //   GET   /admin/doctors                      every doctor, with their mobile, status and hours
@@ -23,7 +26,8 @@ import { type AuthUser, liveOnly, livePatient, requireDesk, requireUser } from "
 import { setEligibility } from "../lib/eligibility.ts";
 import { downloadFile, signedUrl, uploadFile } from "../lib/storage.ts";
 import { MIME, sniff } from "../lib/fileCheck.ts";
-import { bookingQuery, refreshFromLab, simulateLab, toLabBooking } from "./labs.ts";
+import { bookingQuery, refreshAtLab, simulateLab, toLabBooking } from "./labs.ts";
+import { reportsOf } from "./patient.ts";
 import { env } from "../lib/env.ts";
 import { redcliffeLive } from "../integrations/redcliffe.ts";
 import * as notices from "../lib/notices.ts";
@@ -42,9 +46,8 @@ const ist = (d: unknown): string | null =>
 
 // ---------- eligibility reviews ----------
 
-adminRoutes.get("/admin/reviews", async (c) => {
-  const me = await requireAdmin(c);
-  await refreshWaitingLabs();
+/** The reviews as the list shows them, each with its reports. `only`: one patient's, waiting or decided (4 Dec 2026). */
+async function reviews(me: AuthUser, only?: number) {
   const rows = await sql`
     select e.user_id, e.path, e.stage, e.review_note, e.lab_booking_id, e.updated_at, e.reviewed_at,
       u.mobile, coalesce(nullif(trim(concat_ws(' ', pp.first_name, pp.last_name)), ''), u.full_name) as name,
@@ -52,7 +55,8 @@ adminRoutes.get("/admin/reviews", async (c) => {
     from eligibility e join users u on u.id = e.user_id
     left join patient_profiles pp on pp.user_id = e.user_id
     left join users rv on rv.id = e.reviewed_by
-    where (e.stage = 'UNDER_REVIEW' or (e.stage in ('APPROVED', 'NOT_APPROVED') and e.reviewed_at is not null)) ${liveOnly(me, "u.mobile")}
+    where ${only ? sql`e.user_id = ${only} and e.stage in ('UNDER_REVIEW', 'APPROVED', 'NOT_APPROVED')`
+      : sql`(e.stage = 'UNDER_REVIEW' or (e.stage in ('APPROVED', 'NOT_APPROVED') and e.reviewed_at is not null))`} ${liveOnly(me, "u.mobile")}
     order by case when e.stage = 'UNDER_REVIEW' then 0 else 1 end,
       case when e.stage = 'UNDER_REVIEW' then e.updated_at end asc, e.reviewed_at desc
     limit 120`;
@@ -93,12 +97,41 @@ adminRoutes.get("/admin/reviews", async (c) => {
       })),
     }))),
   })));
+  return withReports;
+}
+
+adminRoutes.get("/admin/reviews", async (c) => {
+  const me = await requireAdmin(c);
+  await refreshAtLab();
+  const withReports = await reviews(me);
   return ok(c, {
     waiting: withReports.filter((r) => r.stage === "UNDER_REVIEW"),
     decided: withReports.filter((r) => r.stage !== "UNDER_REVIEW").slice(0, 20),
     awaitingLab: await awaitingLab(me),
     labSimulation: labSimulation(),
   });
+});
+
+/** How many wait, for the count beside Reviews in admin's menu (4 Dec 2026: the founder could not find the report). */
+adminRoutes.get("/admin/reviews/waiting", async (c) => {
+  const me = await requireAdmin(c);
+  const [r] = await sql`select count(*)::int as n from eligibility e join users u on u.id = e.user_id
+    where e.stage = 'UNDER_REVIEW' ${liveOnly(me, "u.mobile")}`;
+  return ok(c, { waiting: r.n });
+});
+
+/**
+ * One patient's blood reports where the team looks for them (the lead's page, the patient's sheet): the review to
+ * decide, exactly as on Reviews, and every report on their record. Asks the lab first, so a ready report is in.
+ */
+adminRoutes.get("/admin/patients/:patientId/review", async (c) => {
+  const me = await requireAdmin(c);
+  const patientId = intParam(c.req.param("patientId"), "patient");
+  await refreshAtLab(patientId, 1);
+  const [[review], reports] = await Promise.all([reviews(me, patientId), reportsOf(patientId)]);
+  await sql`insert into audit_log (patient_id, actor_id, action)
+            select ${patientId}, ${me.id}, 'Viewed the blood reports (admin)' where exists (select 1 from users where id = ${patientId})`;
+  return ok(c, { review: review ?? null, reports });
 });
 
 const LAB_STAGES = ["LAB_SCHEDULED", "SAMPLE_COLLECTED"];
@@ -136,22 +169,6 @@ adminRoutes.post("/admin/lab-bookings/:id/simulate", async (c) => {
   const { event } = await body<{ event?: string }>(c);
   return ok(c, toLabBooking(await simulateLab(row, event)), "Simulated");
 });
-
-/**
- * Asks Redcliffe about collected samples not heard from in 3 minutes: a missed webhook must not leave a
- * ready report unseen. Bounded, so the page stays quick; a failure only means older status.
- */
-async function refreshWaitingLabs() {
-  const rows = await sql`
-    select b.id from eligibility e join lab_bookings b on b.id = e.lab_booking_id
-    where e.stage in ${sql(LAB_STAGES)} and b.status in ('SAMPLE_COLLECTED', 'PROCESSING')
-      and b.updated_at < now() - interval '3 minutes'
-    order by b.updated_at limit 8`;
-  await Promise.allSettled(rows.map(async ({ id }) => {
-    const [row] = await bookingQuery(sql, id);
-    if (row) await refreshFromLab(row);
-  }));
-}
 
 adminRoutes.post("/admin/reviews/:patientId", async (c) => {
   const me = await requireAdmin(c);

@@ -3,6 +3,8 @@
  * plans on sale. Docs: docs/backend/sales-and-coach.md.
  */
 
+import type { MedicalReport } from "./report";
+
 /** A plan as it is sold: its price, what it includes, and the most a salesperson may take off it. */
 export type PlanOnSale = {
   id: string;
@@ -94,6 +96,8 @@ export type LostReason = "NOT_INTERESTED" | "MONEY" | "LATER" | "OTHER";
 export type SalesDay = {
   day: string;
   leads: number;
+  /** of the day's new leads, how many came from an ad */
+  fromAds: number;
   calls: number;
   links: number;
   payments: number;
@@ -127,6 +131,10 @@ export type Lead = {
   triedBefore: string | null;
   /** the first step they chose on the free check */
   firstStep: "LAB" | "UPLOAD" | null;
+  /** where they first came from, in one label ("Meta ad", "Instagram", "Direct", "Not recorded") */
+  source: string;
+  /** the ad campaign's name, when the link carried one */
+  campaign: string | null;
   /** the Nano plan (the first consultation and the blood tests) is paid for */
   nanoPaid: boolean;
   nanoPaidAt: string | null;
@@ -207,6 +215,8 @@ export type LeadSlots = {
   first: boolean;
   /** why it cannot be booked now, in words; null when it can */
   why: string | null;
+  /** what is still open for a first consultation, in words ("The Nano plan is not paid yet."); never a block */
+  notes: string[];
   /**
    * The first day a follow-up can be booked for, while it is still to come (25 days after the last consultation,
    * 3 Dec 2026 call); days before it have no times. null when any day will do. `why` says it in words when no day
@@ -250,4 +260,6 @@ export type LeadDetail = {
     paymentId: string | null;
   }[];
   sale: Sale | null;
+  /** their blood reports, newest first, with the medical team's review */
+  reports: MedicalReport[];
 };

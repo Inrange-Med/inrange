@@ -1,13 +1,15 @@
 // Every stored file reaches the browser through here. The API checks who is asking, then streams the
 // file itself: no storage link ever leaves the server, so there is nothing to forward or reuse.
 // Mounted at /api. Someone not allowed gets the same 404 as a file that does not exist.
-//   GET /files/reports/:id          a report: the patient, a doctor treating them, or an admin
-//   GET /files/lab-bookings/:id     a booking's lab report: the same people
+//   GET /files/reports/:id          a report: the patient, a doctor treating them, an admin, or the patient's own
+//                                   salesperson (4 Dec 2026: they go through the blood report with the lead)
+//   GET /files/lab-bookings/:id     a booking's lab report: the patient, a doctor treating them, or an admin (the
+//                                   same file is also a report, which their salesperson opens above)
 //   GET /files/prescriptions/:id    the current prescription: the patient or a doctor treating them; a draft's PDF: its
 //                                   doctor. A replaced one is never handed out (19 Nov 2026 call: once a new
 //                                   prescription is sent the old one is invalid; it is read in the app, not downloaded)
 //   GET /files/photos/:id/:pose     front | side progress photo: the patient, or a treating doctor while shared
-// A doctor or admin opening a patient's file is written to audit_log.
+// Anyone but the patient opening a patient's file is written to audit_log.
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { sql } from "../lib/db.ts";
@@ -16,6 +18,7 @@ import { hidden, requireUser } from "../lib/auth.ts";
 import type { AuthUser } from "../lib/auth.ts";
 import { downloadFile } from "../lib/storage.ts";
 import { treatedIds } from "./doctor.ts";
+import { customer, seller } from "./sales.ts";
 
 export const fileRoutes = new Hono();
 
@@ -57,7 +60,9 @@ fileRoutes.get("/files/reports/:id", async (c) => {
   const id = intParam(c.req.param("id"), "report");
   const [r] = await sql`select user_id, file_path, mime_type from reports where id = ${id}`;
   if (!r) return missing();
-  await mayOpen(me, r.user_id, true);
+  // a salesperson: only their own lead's (the sales panel's own check), else the same 404 as any missing file
+  if (me.role === "SALES") await seller(c).then((x) => customer(x, r.user_id)).catch(missing);
+  else await mayOpen(me, r.user_id, true);
   return send(c, me, r.user_id, `report ${id}`, "reports", r.file_path, typeOf(r.mime_type));
 });
 

@@ -73,8 +73,12 @@ Every report in the patient's record, newest first.
 
 - **Files are never linked.** Buckets are private with no access rules, and only the API holds the
   storage key. `GET /api/files/...` (routes/files.ts) checks who is asking (the patient, a doctor
-  treating them, or an admin for reports) and streams the file; the app shows it from memory, so
-  there is nothing to forward. A doctor or admin opening a file is written to `audit_log`.
+  treating them, or for reports an admin or, since 4 Dec 2026, the patient's own salesperson) and
+  streams the file; the app shows it from memory, so there is nothing to forward. Anyone but the
+  patient opening a file is written to `audit_log`.
+- **The team sees them where it looks** (4 Dec 2026): `GET /api/sales/patients/:id` answers `reports`
+  in the shape below, and `GET /api/admin/patients/:id/review` the review with every report
+  (sales-and-coach.md).
 - **What the backend reads from each file** (`reports.sha256`, `reports.file_meta`, lib/fileCheck.ts):
   its fingerprint (the same file under another patient, or one already marked not approved, is a
   warning for the admin) and, for a PDF, the app that made it and its created and changed dates

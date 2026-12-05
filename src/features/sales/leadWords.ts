@@ -139,6 +139,13 @@ export const FILTERS = [
     options: STATUS_FILTERS.slice(1),
     test: hasStatus,
   },
+  {
+    // where they came from (4 Dec 2026, ads starting): the options are the sources the leads carry (LeadsBoard)
+    key: "source",
+    label: "Came from",
+    options: [] as { value: string; label: string }[],
+    test: (lead: Lead, value: string) => lead.source === value,
+  },
 ] as const;
 export type FilterKey = (typeof FILTERS)[number]["key"];
 
@@ -180,7 +187,7 @@ export const VIEWS = [
   {
     value: "paid",
     label: "In progress",
-    help: "They paid for the Nano plan, or sent their own report. The care team books the blood test. Once the report is reviewed, you book the consultation, join it, then send the plan.",
+    help: "They paid for the Nano plan, or sent their own report. Book the blood test if they have not, then the consultation. Join it, then send the plan.",
   },
   {
     value: "plan",
@@ -201,11 +208,8 @@ const byTeam = (lead: Lead) => nanoWords(lead) === "Added by the team";
 
 export function inView(lead: Lead, view: View) {
   if (view === "all") return true;
-  // a first consultation the salesperson can book now
-  const toBook =
-    lead.stage === "REPORT_IN" &&
-    lead.eligibilityStage === "APPROVED" &&
-    lead.nanoPaid;
+  // a report is in and no consultation yet: the salesperson books it (4 Dec 2026: reviewed and paid or not)
+  const toBook = lead.stage === "REPORT_IN";
   if (view === "team") return byTeam(lead);
   if (view === "plan") return lead.stage === "ON_PLAN" && !byTeam(lead);
   if (view === "unpaid") return lead.stage === "NEW";
@@ -292,43 +296,44 @@ export function nextAction(lead: Lead): {
         small: `${lead.nextCallDoctor ?? "The doctor"} goes first. Then you explain the plan.`,
         tone: "new",
       };
-    case "REPORT_IN":
-      // reviewed and paid for: the salesperson books the first consultation (1 Dec 2026)
-      if (lead.eligibilityStage === "APPROVED" && lead.nanoPaid)
-        return {
-          words: "Book the consultation",
-          line: "Report reviewed. Book the consultation.",
-          small: "Call them, agree a time, and book it below.",
-          tone: "new",
-        };
-      return lead.eligibilityStage === "APPROVED"
-        ? {
-            words: "Consultation not paid",
-            line: "Report reviewed. The consultation is not paid for yet.",
-            small: "The care team books it once it is paid.",
-            tone: "pending",
-          }
-        : {
-            words: "Report being reviewed",
-            line: "Report in. The medical team is reviewing it.",
-            small:
-              "Nothing for you yet. You book the consultation once it is reviewed.",
-            tone: "pending",
-          };
+    case "REPORT_IN": {
+      // the salesperson books the first consultation (1 Dec 2026), whatever is still open (4 Dec 2026)
+      const open = [
+        lead.eligibilityStage === "UNDER_REVIEW" &&
+          "The medical team has not reviewed the report yet.",
+        lead.eligibilityStage === "NOT_APPROVED" &&
+          "The medical team did not approve the report. Their note is below.",
+        !lead.nanoPaid &&
+          (lead.reportPath === "OWN_REPORT"
+            ? "The first consultation is not paid yet."
+            : "The Nano plan is not paid yet."),
+      ].filter(Boolean);
+      return {
+        words: "Book the consultation",
+        line:
+          lead.eligibilityStage === "APPROVED"
+            ? "Report reviewed. Book the consultation."
+            : "Report in. Book the consultation.",
+        small: open.length
+          ? `${open.join(" ")} You can still book it below.`
+          : "Call them, agree a time, and book it below.",
+        tone: "new",
+      };
+    }
     case "TEST_BOOKED":
       return {
         words: "Waiting for the report",
         line: `${bloodTestWords(lead)}. Waiting for the report.`,
-        small: "Nothing for you yet.",
+        small: "You can book the consultation below now if a day suits them.",
         tone: "pending",
       };
     case "PAID":
       return {
-        words: "Care team books the blood test",
+        words: "Book the blood test",
         line: "Nano plan paid. Blood test not booked yet.",
         small:
-          "They can book it in the app. If they do not, the care team calls and books it. Nothing for you yet.",
-        tone: "pending",
+          "They can book it in the app. If they have not, call them and book it below.",
+        tone: "new",
       };
     default:
       return lead.nanoLinkAt

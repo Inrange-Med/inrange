@@ -25,7 +25,13 @@ import { homePathFor, type UserRole } from "@/lib/session/authSession";
 import surfaceStyles from "@/components/ui/styles/StaffSurfaces.module.css";
 import styles from "./StaffShell.module.css";
 
-export type StaffSection = { href: string; label: string; icon: Icon };
+/** `waiting`: how many wait there for this person (admin's Reviews), shown beside the name when there are any. */
+export type StaffSection = {
+  href: string;
+  label: string;
+  icon: Icon;
+  waiting?: number;
+};
 
 export default function StaffShell({
   role,
@@ -120,6 +126,12 @@ export default function StaffShell({
                     >
                       <item.icon size={19} weight={on ? "fill" : "regular"} />
                       {item.label}
+                      {item.waiting ? (
+                        <span className={`${styles.waiting} num`}>
+                          {item.waiting}
+                          <span className="sr-only"> waiting</span>
+                        </span>
+                      ) : null}
                     </Link>
                   );
                 })}
@@ -164,7 +176,16 @@ export default function StaffShell({
                     aria-current={on ? "page" : undefined}
                   >
                     <item.icon size={22} weight={on ? "fill" : "regular"} />
-                    <span>{item.label}</span>
+                    <span>
+                      {item.label}
+                      {item.waiting ? (
+                        <span className="num">
+                          {" "}
+                          {item.waiting}
+                          <span className="sr-only"> waiting</span>
+                        </span>
+                      ) : null}
+                    </span>
                   </Link>
                 );
               })}

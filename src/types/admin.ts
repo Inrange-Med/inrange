@@ -1,5 +1,7 @@
 /** The inrange team's admin area: eligibility reviews and the doctor roster. */
 
+import type { MedicalReport } from "./report";
+
 export type ReviewPath = "OWN_REPORT" | "LAB_TEST";
 export type ReviewDecision = "APPROVED" | "NOT_APPROVED";
 export type ReviewStage = "UNDER_REVIEW" | ReviewDecision;
@@ -89,6 +91,12 @@ export type ReviewQueue = {
   awaitingLab: AwaitingLab[];
   /** dry runs only: the lab steps can be walked by hand from the Waiting on the lab list */
   labSimulation: boolean;
+};
+
+/** One patient's blood reports where the team looks for them: the review to decide (as on Reviews), and every report. */
+export type PatientReview = {
+  review: EligibilityReview | null;
+  reports: MedicalReport[];
 };
 
 /**
