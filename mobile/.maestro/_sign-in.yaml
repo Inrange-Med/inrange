@@ -4,8 +4,17 @@ appId: com.inrangemed.app
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "(Home|Mobile number, ten digits)"
+    visible: "(Home|Mobile number, ten digits|Save and exit)"
     timeout: 20000
+# a patient left mid-onboarding: save and exit to Home first, then sign out below
+- runFlow:
+    when:
+      visible: "Save and exit"
+    commands:
+      - tapOn: "Save and exit"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 20000
 - runFlow:
     when:
       visible: "Home"

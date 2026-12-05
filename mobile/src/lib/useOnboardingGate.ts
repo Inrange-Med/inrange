@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { getOnboardingStatus } from "@/services/onboardingService";
 
 let completedThisSession = false;
+// "Save and exit" was tapped: Home stays open this session (Profile, sign out and delete account must be reachable)
+let exitedThisSession = false;
 
 /**
  * Sends a patient who has not finished onboarding (consents included) back to it, whenever Home opens.
@@ -10,9 +12,9 @@ let completedThisSession = false;
  * app on the consent step could use the app without consenting. Returns true while it is checking.
  */
 export function useOnboardingGate() {
-  const [checking, setChecking] = useState(!completedThisSession);
+  const [checking, setChecking] = useState(!completedThisSession && !exitedThisSession);
   useEffect(() => {
-    if (completedThisSession) return;
+    if (completedThisSession || exitedThisSession) return;
     let live = true;
     getOnboardingStatus()
       .then((status) => {
@@ -35,6 +37,16 @@ export function useOnboardingGate() {
 /** A new patient on this phone checks again (called when the session ends). */
 export function resetOnboardingGate() {
   completedThisSession = false;
+  exitedThisSession = false;
+}
+
+/**
+ * Onboarding's "Save and exit": Home opens and stays open until the app restarts, when the gate resumes the
+ * profile again. Found on the emulator: Save and exit went Home, the gate sent the patient straight back, and a
+ * patient who had not finished could never reach Profile to sign out or delete the account.
+ */
+export function letHomeOpenUntilRestart() {
+  exitedThisSession = true;
 }
 
 /** Called by onboarding when it finishes, so Home does not ask again this session. */

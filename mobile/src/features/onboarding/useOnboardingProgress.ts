@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { letHomeOpenUntilRestart } from "@m/lib/useOnboardingGate";
 import { nextOpenStep, type Prefilled } from "@/app/onboarding/freeCheckPrefill";
 import { answersFrom, draftFrom, experienceToggled, type DraftChanges, type Problem } from "@/app/onboarding/onboardingDraft";
 import { LAST_SAVED_STEP, REPORT_STEP } from "@/app/onboarding/onboardingOptions";
@@ -108,6 +109,7 @@ export function useOnboardingProgress(status: OnboardingStatus | null, config: O
 
   const saveAndExit = () => {
     navigation.current++;
+    letHomeOpenUntilRestart();
     goHome();
   };
 
