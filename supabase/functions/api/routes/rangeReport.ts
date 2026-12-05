@@ -61,7 +61,7 @@ async function medicinePacks(planMonths: number) {
   const brands = SCHEDULES.map(([brand]) => brand);
   const pens = (await sql`select brand, strength, mrp_paise from medicines where active`)
     .filter((p) => brands.includes(p.brand))
-    .map((p) => ({ brand: p.brand as string, strength: p.strength as string, mg: parseFloat(p.strength), mrp: Math.round(Number(p.mrp_paise) / 100) }));
+    .map((p) => ({ brand: p.brand as string, strength: p.strength as string, mg: parseFloat(p.strength), paise: Number(p.mrp_paise) }));
   const discounts = (await sql`select min_months, percent from medicine_discounts order by min_months desc`)
     .map((d) => ({ min_months: Number(d.min_months), percent: Number(d.percent) }));
   const packs = [];
@@ -69,7 +69,8 @@ async function medicinePacks(planMonths: number) {
     for (const months of [3, 6].filter((m) => m <= planMonths)) {
       const month = steps.slice(0, months).map((mg) => pens.find((p) => p.brand === brand && p.mg === mg));
       if (month.some((p) => !p)) continue; // a strength our pharmacy does not list: no price to show, so no pack
-      const mrpRupees = month.reduce((sum, p) => sum + p!.mrp, 0);
+      // summed in paise and rounded once, as the sheet does (6 months of Mounjaro is 122,344, not 122,343)
+      const mrpRupees = Math.round(month.reduce((sum, p) => sum + p!.paise, 0) / 100);
       const discountPercent = discounts.find((d) => d.min_months <= months)?.percent ?? 0;
       packs.push({ id: `${brand}|${months}`, name: brand, months, doses: month.map((p) => p!.strength as string), mrpRupees,
         priceRupees: Math.round(mrpRupees * (1 - discountPercent / 100)), discountPercent });

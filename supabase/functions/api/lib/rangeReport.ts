@@ -273,7 +273,7 @@ export function buildReport(input: Input): RangeReport {
   const short = !rows.length ? ""
     : !out.length ? `This is a good report. All ${rows.length} of your values are in range${edge.length ? `, with ${edge.length} close to the edge` : ""}. The plan is to keep them there while your weight comes down.`
     : `This isn't a bad report.${strengths.length ? ` Your ${list(strengths)} ${strengths.length === 1 && !/s$/.test(strengths[0]) ? "is" : "are"} healthy.` : ""} But ${out.length} ${out.length === 1 ? "value is" : "values are"} out of range${
-        n > 1 ? `, and they aren't random. They point to ${count(n)} things, and all ${count(n)} can be improved.` : n === 1 ? ", and it can be improved." : "."}`;
+        n > 1 ? `, and they aren't random. They point to ${count(n)} things, and all ${count(n)} can be improved.` : n === 1 ? `, and ${out.length === 1 ? "it" : "they"} can be improved.` : "."}`;
   const openOptions = fine("kidneys", "CREAT", "EGFR") && fine("thyroid", "TSH");
 
   // a patient with no consultation yet has no doctor: the lines then name none ("4 doctor reviews, one every month")
