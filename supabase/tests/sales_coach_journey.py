@@ -526,11 +526,11 @@ def main():
         call("GET", f"/api/video/appointments/{held}/join", doctor)
         s, b = call("POST", f"/api/video/appointments/{held}/end", doctor)
         step("the doctor holds it and ends it", s == 200, b)
-        opens = (date.fromisoformat(day) + timedelta(days=25)).isoformat()
-        step("admin's sheet says the next one opens 25 days after it", sheet().get("followUpFrom") == opens, sheet().get("followUpFrom"))
+        opens_on = (date.fromisoformat(day) + timedelta(days=25)).isoformat()
+        step("admin's sheet says the next one opens 25 days after it", sheet().get("followUpFrom") == opens_on, sheet().get("followUpFrom"))
         s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
         step("the salesperson is told in words when the next one can be booked, with no earlier times",
-             s == 200 and "can be booked from" in (b["data"]["why"] or "") and b["data"]["opensOn"] == opens and b["data"]["slots"] == [], b)
+             s == 200 and "can be booked from" in (b["data"]["why"] or "") and b["data"]["opensOn"] == opens_on and b["data"]["slots"] == [], b)
         if len(free) > 1:
             s, b = call("POST", f"/api/sales/patients/{pid}/consultations", seller2, {"slotId": free[1]["SlotId"]})
             step("and cannot book one earlier", s == 409 and "can be booked from" in (b or {}).get("message", ""), b)
