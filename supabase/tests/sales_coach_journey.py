@@ -19,6 +19,11 @@ the test people behind; remove them when the pilot is cleaned.
   prescription  one month at most, plan or not
   3 Dec 2026    open times are 20 minutes and never overlap; a follow-up opens 25 days after the last consultation:
                 the salesperson is told the day in words and refused earlier, an admin may still book earlier
+  5 Dec 2026    access: an admin adds and removes an admin (a test number, 980000...); with real data only an admin
+                sees no 98000 patient in the leads, the reviews or the sales team, and a test patient by id is not
+                found; a sales lead sees every lead and gives one to another salesperson, a plain salesperson cannot;
+                a test patient is offered only the test doctors' times. Each flag is switched back and the lead
+                given back; the removed admin keeps a sign-in that reaches nothing.
 """
 import json, os, sys, time, urllib.request, urllib.error
 from datetime import date, datetime, timedelta, timezone
@@ -27,7 +32,7 @@ BASE = os.environ.get("BASE", "https://wcsglsrjixfrobujchen.supabase.co/function
 OTP = os.environ["OTP"]
 ADMIN = os.environ["ADMIN"]
 RUN = str(int(time.time()))[-4:]
-PATIENT, OTHER, SELLER, SELLER2, COACH, FITNESS, OPS = (f"98000{n}{RUN}" for n in (5, 4, 3, 2, 1, 6, 7))
+PATIENT, OTHER, SELLER, SELLER2, COACH, FITNESS, OPS, ADMIN2 = (f"98000{n}{RUN}" for n in (5, 4, 3, 2, 1, 6, 7, 0))
 IST = timezone(timedelta(hours=5, minutes=30))
 passed = 0
 
@@ -478,6 +483,82 @@ def main():
     step("a WhatsApp message about it is queued or sent", s == 200 and "RANGE_REPORT" in str(b), str(b)[:300])
     s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
     step("the next report starts from the values confirmed last time", s == 200 and len(b["data"]["values"]) == len(values) and b["data"]["last"]["sent"], b)
+
+    # ---------------------------------------------------------------- access (5 Dec 2026)
+    # admins added and removed from the Team page
+    s, b = call("POST", "/api/admin/admins", admin, {"fullName": f"Test Admin {RUN}", "mobile": PATIENT})
+    step("a patient's number cannot become an admin's", s == 409 and "patient" in b["message"], b)
+    s, b = call("POST", "/api/admin/admins", admin, {"fullName": f"Test Admin {RUN}", "mobile": SELLER2})
+    step("nor a salesperson's", s == 409 and "salesperson" in b["message"], b)
+    s, b = call("POST", "/api/admin/admins", admin, {"fullName": f"Test Admin {RUN}", "mobile": ADMIN2})
+    step("admin adds an admin", s == 200 and any(a["mobile"] == ADMIN2 and a["liveOnly"] is False for a in b["data"]), b)
+    aid = next(a["id"] for a in b["data"] if a["mobile"] == ADMIN2)
+    my_id = next(a["id"] for a in b["data"] if a["you"])
+    admin2, _, role = sign_in(ADMIN2)
+    step("they sign in as an admin", role == "ADMIN", role)
+    s, b = call("DELETE", f"/api/admin/admins/{my_id}", admin)
+    step("nobody removes themselves", s == 409, b)
+    ok, bad = refused(seller, [("GET", "/api/admin/admins"), ("POST", "/api/admin/admins"), ("PATCH", f"/api/admin/admins/{aid}"),
+                               ("DELETE", f"/api/admin/admins/{aid}")])
+    step("only an admin reaches the admins", ok, bad)
+    # real data only: no test patient, test salesperson or test doctor anywhere they look
+    s, b = call("PATCH", f"/api/admin/admins/{aid}", admin, {"liveOnly": True})
+    step("admin switches on real data only for the new admin", s == 200 and any(a["id"] == aid and a["liveOnly"] for a in b["data"]), b)
+    s, b = call("GET", "/api/sales/patients", admin2)
+    step("with real data only, the leads list has no test patient", s == 200 and not any(x["mobile"].startswith("98000") for x in b["data"]),
+         [x["mobile"] for x in (b.get("data") or [])][:20])
+    s, b = call("GET", "/api/admin/reviews", admin2)
+    rows = (b.get("data") or {}).get("waiting", []) + (b.get("data") or {}).get("decided", []) + (b.get("data") or {}).get("awaitingLab", [])
+    step("nor the reviews list", s == 200 and not any(str(r["mobile"]).startswith("98000") for r in rows), [r["mobile"] for r in rows][:20])
+    s, b = call("GET", "/api/admin/salespeople", admin2)
+    step("nor the sales team", s == 200 and not any(str(p["mobile"] or "").startswith("98000") or p["id"] in (sid, sid2) for p in b["data"]),
+         [(p["fullName"], p["mobile"]) for p in (b.get("data") or [])][:20])
+    s, b = call("GET", f"/api/admin/medicine/patients/{pid}", admin2)
+    step("a test patient asked for by id is not found", s == 404, b)
+    s, b = call("GET", f"/api/sales/patients/{pid}", admin2)
+    step("nor in the sales panel", s == 404, b)
+    s, b = call("GET", f"/api/sales/patients?q={PATIENT}", admin)
+    step("an admin without real data only still sees them", s == 200 and any(x["id"] == str(pid) for x in b["data"]), b)
+    s, b = call("DELETE", f"/api/admin/admins/{aid}", admin)
+    step("admin removes the new admin", s == 200 and not any(a["id"] == aid for a in b["data"]), b)
+    s, b = call("GET", "/api/admin/admins", admin2)
+    step("their session ends at once", s == 401, b)
+    # the sales lead: every lead, and gives a lead to another salesperson; a plain salesperson cannot
+    s, b = call("GET", "/api/sales/team", seller)
+    step("a plain salesperson has no team list", s == 403, b)
+    s, b = call("PATCH", f"/api/sales/patients/{oid}/salesperson", seller, {"salespersonId": sid})
+    step("and cannot give a lead to anyone", s == 403, b)
+    s, b = call("PATCH", f"/api/admin/salespeople/{sid2}", admin, {"manager": True})
+    step("admin makes the second salesperson a sales lead", s == 200 and next(p for p in b["data"] if p["id"] == sid2)["manager"] is True, b)
+    s, b = call("GET", "/api/sales/me", seller2)
+    step("the sales lead's panel shows every lead", s == 200 and b["data"]["admin"] is True, b)
+    s, b = call("GET", f"/api/sales/patients?q={OTHER}", seller2)
+    step("including a lead that is not theirs", s == 200 and any(x["id"] == str(oid) for x in b["data"]), b)
+    was_other = next(x["salespersonId"] for x in b["data"] if x["id"] == str(oid))
+    s, b = call("GET", "/api/sales/team", seller2)
+    step("they read the sales team", s == 200 and any(p["id"] == sid for p in b["data"]), b)
+    s, b = call("PATCH", f"/api/sales/patients/{oid}/salesperson", seller2, {"salespersonId": sid})
+    step("and give that lead to another salesperson", s == 200 and b["data"]["salespersonId"] == sid, b)
+    s, b = call("GET", f"/api/sales/patients/{oid}", seller)
+    step("who now has it", s == 200, b)
+    s, b = call("PATCH", f"/api/sales/patients/{oid}/salesperson", seller2, {"salespersonId": was_other})
+    step("the lead goes back to whoever had it", s == 200 and b["data"]["salespersonId"] == was_other, b)
+    s, b = call("PATCH", f"/api/admin/salespeople/{sid2}", admin, {"manager": False})
+    step("and the sales lead is a plain salesperson again", s == 200 and next(p for p in b["data"] if p["id"] == sid2)["manager"] is False, b)
+    if was_other != sid2:
+        s, b = call("GET", f"/api/sales/patients/{oid}", seller2)
+        step("who no longer reaches that lead", s == 404, b)
+    # a test patient is offered only the test doctors' times (TEST_MOBILES lists the seeded doctors 90000000..)
+    slot_day = (datetime.now(IST) + timedelta(days=1)).date().isoformat()
+    docs = call("GET", "/api/admin/doctors", admin)[1]["data"]
+    test_doc = lambda d: str(d["mobile"]).startswith("90000000")
+    s, b = call("GET", f"/api/sales/patients/{oid}/slots?date={slot_day}", admin)
+    offered = {d["id"] for d in (b.get("data") or {}).get("doctors", [])}
+    step("a test patient is offered only test doctors", s == 200 and offered and offered <= {str(d["id"]) for d in docs if test_doc(d)}, b)
+    own = {x["SlotId"] for x in call("GET", f"/api/schedule/available-slots?date={slot_day}", other)[1]["data"]}
+    real_times = {x["SlotId"] for d in docs if d["active"] and not test_doc(d)
+                  for x in call("GET", f"/api/schedule/slots/{d['id']}/{slot_day}")[1]["data"] if x["Status"] == "Available"}
+    step("and their own booking page has none of a real doctor's times", not (own & real_times), sorted(own & real_times)[:10])
 
     # ---------------------------------------------------------------- off the team: signed out at once
     s, b = call("PATCH", f"/api/admin/salespeople/{sid}", admin, {"active": False})

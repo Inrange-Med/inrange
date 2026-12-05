@@ -354,8 +354,9 @@ Each step says exactly what to do. `<ref>` is the Supabase project's reference (
 7. **The cards:** fill in each salesperson's card (photo, title, years, patients served, about, helps with)
    and the doctors' card fields. The counsellor's introduction goes only for a salesperson with a photo; empty
    fields are simply left off a card.
-8. **The templates:** sign in to the admin, open the browser's console (right click > Inspect > Console) and
-   run:
+8. **The templates:** sign in to the admin, open Messages (the WhatsApp tab) and press "Send templates to
+   WhatsApp for approval" (5 Dec 2026; before WhatsApp is connected the tab says so instead). Or, from the
+   browser's console (right click > Inspect > Console):
    `fetch("https://<ref>.supabase.co/functions/v1/api/admin/whatsapp/templates/sync", { method: "POST", headers: { Authorization: "Bearer " + localStorage.getItem("inrange_auth_token") } }).then(r => r.json()).then(r => console.table(r.data))`
    It lists every template with its status and category. PENDING turns APPROVED within minutes (up to 24
    hours); run it again to see. A note says what to fix: "Set WHATSAPP_APP_ID..." (step 5), "the sample ...

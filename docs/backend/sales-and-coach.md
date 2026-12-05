@@ -12,7 +12,8 @@ Built from the client call of 23 Nov 2026. Code: `supabase/functions/api/routes/
 | DOCTOR | `/doctor-dashboard` | patients on whose care team they are |
 | SALES | `/sales` | the patients assigned to them (`patient_profiles.salesperson_id`): contact, doctor and coach names, calls, the current prescription's diagnosis and medicine names, the plan, payment links. Never reports, notes, PDFs or other patients |
 | COACH | `/coach` | the patients they coach (`coach_id` or `fitness_coach_id`): the plan, the current prescription (read only), the diet chart or exercise plan, calls, remarks, their tasks. Never a sale, a payment or a prescription to write |
-| ADMIN | `/admin` | everything, from the admin area |
+| SALES, sales lead | `/sales` | every lead, and gives a lead to another salesperson (`salespeople.manager`, below) |
+| ADMIN | `/admin` | everything, from the admin area (with "real data only", no test account: Access, below) |
 
 - The API decides on every call (`requireUser` plus each route's own scope); the web shells (`StaffShell`) only keep
   the screens apart. A patient who is not yours answers 404, never 403, so nothing says they exist.
@@ -217,3 +218,56 @@ Join screen's "Record this call" starts ticked (`GET /api/patient/profile` `reco
 for that call, and `?record=1|0` on the join is what counts. A pre-ticked box is a weak consent under the DPDP Act
 2023, which asks for a clear affirmative action, so the per-call yes on the Join screen is the one relied on (counsel
 to confirm).
+
+## Access (5 Dec 2026)
+
+Migration `20261205000100_access.sql` (`users.live_only`, `salespeople.manager`, both off). Code: `lib/auth.ts`
+(the rule), `lib/booking.ts` (`sameSide`), `routes/ops.ts` (admins, the sales team sheet), `routes/sales.ts`.
+Deployed check: the steps marked "5 Dec 2026" in `supabase/tests/sales_coach_journey.py`.
+
+### Real data only
+- A staff member with `users.live_only` on sees no test account: a test number is one in `TEST_MOBILES` (exact
+  numbers, and prefixes such as `98000*`), whether or not `TEST_OTP` is set. Every list, count and lookup they reach
+  leaves out test patients and what hangs off them (leads, reviews, lab bookings, consultations, payments and links,
+  orders, messages, tasks, the pipeline, the numbers, coach lists) and test staff in team lists (sales team,
+  coaches, operations team, admins, doctors). A salesperson with no sign-in and no real patient counts as test data
+  (the names typed in for test runs, many with no number).
+- One rule, `testNumber` in `lib/auth.ts`, applied with `liveOnly(me, mobileColumn)`, `livePatient(me, patientIdColumn)`
+  and `liveSellers(me, salespeopleAlias)`. A test patient asked for by id answers the same 404 as one that does not
+  exist: `requireUser` checks every `:patientId` route and `?patientId=`, and the routes that name a consultation,
+  task, message, payment link, range report or file check their row. Not checked: the pharmacy's order actions and
+  the blood test booking actions by their own id (changes, reached only from pages that already hide the patient).
+- Set for an admin on the Team page (Admins, "Real data only"), for a salesperson on the sales team sheet. It counts
+  from their next request.
+
+### Real patients and test doctors never meet
+A real patient is offered and booked only with doctors whose number is not a test number, a test patient only with
+test doctors: the patient's own times and booking (`/schedule/available-slots`, `/schedule/book`, a paid
+consultation's hold), the salesperson's (`/sales/patients/:id/slots`, its booking), and admin's booking and move
+(refused in words). A care team doctor on the other side is passed over. Consultations booked before stay as they are.
+
+### Admins
+On the Team page, Admins: name, mobile, Real data only, Remove. Routes (admin only): `GET /api/admin/admins`,
+`POST /api/admin/admins { fullName, mobile, liveOnly? }`, `PATCH /api/admin/admins/:id { liveOnly }`,
+`DELETE /api/admin/admins/:id`. A number already a doctor's, a coach's, a salesperson's, someone's on the operations
+team or a patient's with any history is refused in words. Nobody removes themselves or the last admin. Removed: every
+session ends at once and the number keeps a sign-in that reaches nothing (role OPS with no desks, shown under
+Operations as not on the team); it can be made an admin again. Each change is a row in `audit_log` with no patient.
+
+### The sales lead
+`salespeople.manager` ("Sees every lead" on the sales team sheet, `PATCH /api/admin/salespeople/:id { manager }`).
+A sales lead signs in to `/sales` like any salesperson and reaches every lead (their own "real data only" applies),
+sees the salesperson column and filter, and gives a lead to another salesperson: `GET /api/sales/team`,
+`PATCH /api/sales/patients/:id/salesperson { salespersonId | null }` (an admin or a sales lead; a salesperson gets
+403). Their rank and the sales they make stay theirs; admin's 90% discount stays admin's. A link or a sale they make
+for a lead is credited to the lead's salesperson, else to them. "Real data only" for a salesperson:
+`PATCH /api/admin/salespeople/:id { liveOnly }` (needs their sign-in).
+
+### Making the accounts after a deploy
+- An admin with real data only: `POST /api/admin/admins` with `{ "fullName": "...", "mobile": "98xxxxxxxx", "liveOnly": true }`.
+- A sales lead with real data only: `POST /api/admin/salespeople { "fullName": "...", "mobile": "..." }`, then
+  `PATCH /api/admin/salespeople/:id { "manager": true, "liveOnly": true }` (`id` from the list it answers).
+
+### WhatsApp templates
+Admin's Messages tab has "Send templates to WhatsApp for approval" (`POST /api/admin/whatsapp/templates/sync`) and
+lists each template's state. While WhatsApp is not connected the tab says so, and the route answers the same in words.
