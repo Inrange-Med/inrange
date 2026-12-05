@@ -388,7 +388,7 @@
   }
 }
 
-/* the patient's choice about recording: one unticked box, as plain as a consent */
+/* the patient's choice about recording: one box, as plain as a consent (ticked unless they said no) */
 .recordChoice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

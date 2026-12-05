@@ -66,6 +66,8 @@ signature and the legal notes. inrange wordmark, Jost (function static files in 
 CONFIRM and set as secrets: `PRACTICE_ADDRESS` (the registered office) and `PHARMACY_LICENCE` (licence
 numbers and holder); each line prints only once set. No drawn signature image is used: the TPG allow a
 digital signature, and the PDF says "Digitally signed" with the prescriber's details and time.
+Every page's foot says "Questions about your medicine? Call 83020 72281." (client, 5 Dec 2026: the head counsellor's
+number for now; `SUPPORT_PHONE` changes it, `lib/env.ts`), centred on the page-count row so nothing else moves.
 
 ## Not built yet
 

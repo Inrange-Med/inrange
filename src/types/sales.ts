@@ -247,6 +247,8 @@ export type LeadDetail = {
     visitType: "FIRST" | "FOLLOW_UP";
     /** still to come or running: the salesperson can join it */
     joinable: boolean;
+    /** whether the call is recorded: before it (their answer), after it (recorded or not) */
+    recording: "AGREED" | "SAID_NO" | "NOT_ASKED" | "RECORDED" | "NOT_RECORDED";
   }[];
   links: PaymentLink[];
   /** the Nano plan on sale, and the link waiting for it */

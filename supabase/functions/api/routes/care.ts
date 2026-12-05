@@ -475,9 +475,10 @@ careRoutes.get("/video/appointments/:appointmentId/join", async (c) => {
   let link = mockJoinLink(a.id, role, name);
   // recording (19 Nov 2026 call: optional, only if the patient is ready for it): the patient says yes or no on
   // their Join screen, for this call. ?record=1 is their yes, ?record=0 their no (a yes taken back stops it).
-  // The sign-up consent (RECORDING, ticked for them, 3 Dec 2026 call) only sets where that question starts: a
-  // pre-ticked box is a weak consent under the DPDP Act 2023, which asks for a clear affirmative action, so the yes
-  // relied on is this one, given for this call. Counsel to confirm.
+  // Decided by the client on 5 Dec 2026 ("automate it, no manual task"), against the 5 Dec security review's advice:
+  // that box arrives ticked for every patient except one who said no at sign-up or in their profile (recordingAnswer,
+  // routes/patient.ts), and the patient can always untick it. A box that arrives ticked is a weak consent under the
+  // DPDP Act 2023 s.6, which asks for a clear affirmative action. Counsel to confirm.
   const said = role === "patient" ? c.req.query("record") : undefined;
   let consentAt: Date | null = a.recording_consent_at ?? null;
   if (said === "1" && !consentAt) {

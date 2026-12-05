@@ -350,6 +350,10 @@ opsRoutes.get("/admin/medicine/patients", async (c) => {
   return ok(c, rows);
 });
 
+/** What came of recording a consultation: the patient's yes on their Join screen, then 100ms. Admin's list and the lead's page. */
+export const recordingState = (a: Record<string, unknown>) =>
+  !a.recording_consent_at ? "NOT_AGREED" : a.recording_id ? "RECORDED" : a.recording_error ? "FAILED" : "AGREED";
+
 opsRoutes.get("/admin/medicine/patients/:patientId", async (c) => {
   const me = await staff(c);
   const p = await patientFor(me, intParam(c.req.param("patientId"), "patient"));
@@ -459,7 +463,7 @@ opsRoutes.get("/admin/medicine/patients/:patientId", async (c) => {
       id: String(a.id), startsAt: a.starts, doctorId: String(a.doctor_id), doctorName: a.doctor,
       visitType: a.visit_type === "FOLLOW_UP" ? "FOLLOW_UP" : "FIRST", status: a.status, upcoming: Boolean(a.upcoming),
       // the patient said yes to recording on their Join screen; what came of it
-      recording: !a.recording_consent_at ? "NOT_AGREED" : a.recording_id ? "RECORDED" : a.recording_error ? "FAILED" : "AGREED",
+      recording: recordingState(a),
       recordingProblem: a.recording_consent_at && !a.recording_id ? a.recording_error ?? null : null,
     })),
     prescription: rx ? { id: String(rx.id), doctor: rx.doctor, signedAt: rx.signed, validUntil: rx.valid, months: rx.months,

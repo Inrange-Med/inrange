@@ -87,11 +87,14 @@ Every report in the patient's record, newest first.
 - **Lab rows** (`source: "LAB_BOOKING"`, `labBookingId` set) are added when Redcliffe says the report
   is ready (webhook, or a refresh when the patient or an admin opens the app): the PDF is fetched
   from the lab, checked to be a real PDF, and stored with `title` = the package name. When the
-  booking came from the lab-and-consultation care package it is an eligibility report
-  (`reviewStatus: UNDER_REVIEW`) and joins the admin's review list.
+  booking came from the lab-and-consultation care package it is an eligibility report, approved by
+  itself as it arrives (client, 5 Dec 2026): `reviewStatus: APPROVED`, eligibility `APPROVED`, the
+  patient told to book; Reviews shows it decided "Approved automatically (our own lab)"
+  (lab-tests-redcliffe.md, step 5). An uploaded report still waits for an admin: its date and
+  authenticity need a person.
 - `reviewStatus` (`UNDER_REVIEW`, `APPROVED`, `NOT_APPROVED`) and `reviewNote` are set by the back
-  office on eligibility reports and are `null` on every other report. The same decision drives
-  `GET /api/eligibility`.
+  office on uploaded eligibility reports (and to `APPROVED` by itself on our own lab's) and are `null`
+  on every other report. The same decision drives `GET /api/eligibility`.
 - **`/pricing`, "Pay Doctor Consultation Fee & Book Slot"** uploads the report, then goes to
   `/patient-dashboard/appointments/book`, where the patient chooses a time and pays the
   `CONSULTATION_FEE` with `referenceId` = the slot id (payments-razorpay.md).

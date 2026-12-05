@@ -18,7 +18,7 @@ import type { Sql, TransactionSql } from "postgres";
 import { sql } from "../lib/db.ts";
 import { body, fail, ok, todayIST } from "../lib/http.ts";
 import { requirePatient } from "../lib/auth.ts";
-import { setEligibility } from "../lib/eligibility.ts";
+import { decideReview, setEligibility } from "../lib/eligibility.ts";
 import { signedUrl, uploadFile } from "../lib/storage.ts";
 import { readPdf, sha256, sniff } from "../lib/fileCheck.ts";
 import * as rc from "../integrations/redcliffe.ts";
@@ -485,9 +485,10 @@ export async function applyLabEvent(bookingId: string, event: LabEvent, simulate
   if (event === "BOOKED" && current > RANK.BOOKED && current < RANK.PROCESSING) return; // a resample before the lab has it changes nothing
   const forEligibility = Boolean(row.care_package_code);
   // "report ready" only once the PDF is in hand: until the lab has a real link the booking stays at the lab
+  let approved: (number | null)[] = [];
   if (event === "REPORT_READY") {
     try {
-      await attachReport(row, forEligibility, simulated);
+      approved = await attachReport(row, forEligibility, simulated);
     } catch (e) {
       console.error("lab report not attached", bookingId, (e as Error).message);
       if (current < RANK.PROCESSING) await sql`update lab_bookings set status = 'PROCESSING', updated_at = now() where id = ${bookingId}`;
@@ -498,12 +499,15 @@ export async function applyLabEvent(bookingId: string, event: LabEvent, simulate
   if (event === "SAMPLE_COLLECTED" && forEligibility) await setEligibility(sql, row.user_id, { stage: "SAMPLE_COLLECTED" });
   // the report, or a cancelled collection, on WhatsApp (once each: the message is keyed on the booking)
   await notices.labEvent(bookingId, event).then(sendNow).catch((e) => console.error("lab notice", bookingId, (e as Error).message));
+  // then, for our own lab's report, the review it approved by itself: book your consultation
+  await sendNow(approved);
   // after the message (which is only for a paid booking): the payment goes back to being a credit
   if (event === "CANCELLED" && forEligibility && row.paid_at) await giveCreditBack(sql, row.user_id, bookingId);
 }
 
-async function attachReport(row: Row, forEligibility: boolean, simulated: boolean) {
-  if (row.report_path) return;
+/** Stores the lab's report; returns the "book your consultation" notice to send when it approved the review. */
+async function attachReport(row: Row, forEligibility: boolean, simulated: boolean): Promise<(number | null)[]> {
+  if (row.report_path) return [];
   let pdf: Uint8Array<ArrayBuffer>;
   if (!simulated && rc.redcliffeLive() && row.provider_booking_id && !String(row.provider_booking_id).startsWith("RC-MOCK")) {
     const url = await rc.reportUrl(row.provider_booking_id);
@@ -526,14 +530,26 @@ async function attachReport(row: Row, forEligibility: boolean, simulated: boolea
   await uploadFile("reports", path, new Blob([pdf as Uint8Array<ArrayBuffer>], { type: "application/pdf" }), "application/pdf").catch((e) => {
     if (!/exists/i.test(e.message)) throw e;
   });
-  await sql`update lab_bookings set report_path = ${path}, updated_at = now() where id = ${row.id}`;
-  await sql`
-    insert into reports (user_id, purpose, source, title, file_path, file_name, mime_type, size_bytes, lab_booking_id, review_status,
-      report_date, sha256, file_meta)
-    values (${row.user_id}, ${forEligibility ? "ELIGIBILITY" : "GENERAL"}, 'LAB', ${row.package_name ?? "Lab report"}, ${path},
-      ${`${row.id}.pdf`}, 'application/pdf', ${pdf.byteLength}, ${row.id},
-      ${forEligibility ? "UNDER_REVIEW" : null}, ${todayIST()}, ${await sha256(pdf)}, ${sql.json((await readPdf(pdf)).meta)})`;
-  if (forEligibility) await setEligibility(sql, row.user_id, { stage: "UNDER_REVIEW" });
+  const [hash, meta] = [await sha256(pdf), (await readPdf(pdf)).meta];
+  // the report, and for a care-package booking its approval, land together: a report is never in without its decision
+  const messages = await sql.begin(async (tx) => {
+    // a webhook and a refresh arriving together: only the first stores it (and approves it)
+    const [first] = await tx`update lab_bookings set report_path = ${path}, updated_at = now() where id = ${row.id} and report_path is null returning id`;
+    if (!first) return [];
+    await tx`
+      insert into reports (user_id, purpose, source, title, file_path, file_name, mime_type, size_bytes, lab_booking_id, review_status,
+        report_date, sha256, file_meta)
+      values (${row.user_id}, ${forEligibility ? "ELIGIBILITY" : "GENERAL"}, 'LAB', ${row.package_name ?? "Lab report"}, ${path},
+        ${`${row.id}.pdf`}, 'application/pdf', ${pdf.byteLength}, ${row.id},
+        ${forEligibility ? "UNDER_REVIEW" : null}, ${todayIST()}, ${hash}, ${tx.json(meta)})`;
+    if (!forEligibility) return [];
+    // Our own lab's report is approved by itself (client, 5 Dec 2026: "this approval process should just be
+    // automated"): no admin, no note, the patient told to book exactly as when an admin approves. A report the patient
+    // uploads still waits for a person (its date and authenticity need checking).
+    await tx`insert into audit_log (patient_id, actor_id, action) values (${row.user_id}, null, 'Lab report approved automatically (our own lab)')`;
+    return await decideReview(tx, row.user_id, "APPROVED", { labBookingId: row.id });
+  });
+  return messages;
 }
 
 /**

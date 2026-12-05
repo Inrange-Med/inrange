@@ -33,6 +33,10 @@ the test people behind; remove them when the pilot is cleaned.
                 books only on a payment made; a lead's source has a label, kept from the first time
   5 Dec 2026    the salesperson's WhatsApp alerts: off by default; on, a lead given to them queues TEAM_NEW_LEAD (and
                 TEAM_LEAD_LATE for the time to call by); off, the row says not opted in; a lead taken away says nothing
+  5 Dec 2026    recording is automatic: a patient with no sign-up consent has not said no (Join box ticked, the lead's
+                page says not asked yet); the profile switch off says no, on says agreed; after the call, not recorded.
+                Our own lab's report is approved by itself (mock lab only; skipped when Redcliffe is live): eligibility
+                APPROVED with no note, Reviews says "Approved automatically (our own lab)", the patient told to book
 """
 import json, os, sys, time, urllib.request, urllib.error, uuid
 from datetime import date, datetime, timedelta, timezone
@@ -188,6 +192,40 @@ def main():
     step("and a time booked for them now would cost nothing", b["data"]["credit"] is True, b)
     s, b = call("DELETE", f"/api/admin/patients/{oid}/lab/credit", admin)
     step("a refund takes the payment back out", s == 200 and call("GET", "/api/eligibility", other)[1]["data"]["labCredit"] is False, b)
+
+    # 5 Dec 2026: our own lab's report approves the blood tests by itself. Only with the mock lab: with Redcliffe live a
+    # paid booking would send a real collector, so the hold is let go and the steps are skipped.
+    s, b = call("POST", "/api/address/add", other, {"addressLine": "House 7, Sector 56", "city": "Gurugram", "state": "Haryana",
+                                                     "pincode": "122011", "latitude": 28.42, "longitude": 77.1, "isPrimary": True})
+    home = (b.get("data") or {}).get("addressId") if s in (200, 201) else None
+    care = next((p for p in call("GET", "/api/care-packages", other)[1].get("data") or [] if p["includesLabTests"]), None)
+    times = (call("GET", f"/api/labs/slots?date={day(1)}&addressId={home}", other)[1] or {}).get("data") if home else None
+    times = times if isinstance(times, list) else [x for v in (times or {}).values() for x in v]
+    held = {}
+    if home and care and times:
+        s, b = call("POST", "/api/labs/bookings", other, {
+            "packageCode": care["labPackageCode"], "carePackageCode": care["code"], "addressId": int(home), "collectionDate": day(1),
+            "slotId": str(times[0]["slotId"]), "patient": {"name": "Lab Check", "age": 41, "gender": "Female", "mobile": OTHER, "email": "lab@example.com"}})
+        held = (b or {}).get("data") or {}
+    if not str(held.get("partnerBookingId") or "").startswith("RC-MOCK"):
+        print("SKIP our own lab's report approved by itself (the lab is live, or no collection time could be held)")
+        if held.get("id"):
+            call("POST", f"/api/labs/bookings/{held['id']}/cancel", other, {"reason": "Test: let the hold go"})
+    else:
+        s, b = call("POST", f"/api/admin/lab-bookings/{held['id']}/paid", admin, {"paymentRef": "TESTLAB" + RUN})
+        step("admin marks the home blood test paid: it is booked", s == 200 and b["data"]["status"] == "BOOKED", b)
+        s, b = call("POST", f"/api/admin/lab-bookings/{held['id']}/simulate", admin, {"event": "REPORT_READY"})
+        step("the lab's report comes in (simulated)", s == 200 and b["data"]["status"] == "REPORT_READY", b)
+        s, b = call("GET", "/api/eligibility", other)
+        step("our own lab's report is approved by itself, with no note: the consultation can be booked",
+             s == 200 and b["data"]["stage"] == "APPROVED" and b["data"]["reviewNote"] is None, b)
+        s, b = call("GET", "/api/admin/reviews", admin)
+        got = next((r for r in b["data"]["decided"] if str(r["patientId"]) == str(oid)), None) if s == 200 else None
+        step("Reviews lists it decided, automatically, with the report approved", got and got["stage"] == "APPROVED"
+             and got["decidedBy"] == "Approved automatically (our own lab)" and any(r["source"] == "LAB" and r["reviewStatus"] == "APPROVED"
+                                                                                  for r in got["reports"]), got)
+        got = [m for m in call("GET", f"/api/admin/medicine/messages?patientId={oid}", admin)[1]["data"] if m["patientId"] == str(oid)]
+        step("the patient is told to book, as when an admin approves", any(m["kind"] == "REVIEW_APPROVED" for m in got), [m["kind"] for m in got])
 
     # ---------------------------------------------------------------- the operations team: one desk, only its work
     s, b = call("POST", "/api/admin/team", admin, {"fullName": f"Test Desk {RUN}", "mobile": OPS, "desks": ["BLOOD_TESTS"]})
@@ -500,6 +538,19 @@ def main():
         step("the earlier salesperson cannot", s == 404, b)
         s, b = call("GET", f"/api/sales/patients/{pid}", seller2)
         step("the call is on the salesperson's customer page", s == 200 and any(a["id"] == cid and a["joinable"] for a in b["data"]["consultations"]), b)
+        # 5 Dec 2026: recording is automatic. The test patient gave no sign-up consents (as everyone before 4 Dec), so
+        # they have not said no: their Join box starts ticked and the page says not asked yet. The profile switch
+        # says no for every call, and yes again.
+        rec = lambda which: next((a["recording"] for a in call("GET", f"/api/sales/patients/{pid}", seller2)[1]["data"]["consultations"]
+                                  if a["id"] == str(which)), None)
+        step("the page says recording has not been asked yet", rec(cid) == "NOT_ASKED", b["data"]["consultations"])
+        s, b = call("GET", "/api/patient/profile", patient)
+        step("the patient's Join box starts ticked: they never said no", s == 200 and b["data"]["recordCalls"] is True, b)
+        s, b = call("PATCH", "/api/patient/privacy", patient, {"recordCalls": False})
+        step("the patient turns recording off for every call", s == 200 and call("GET", "/api/patient/profile", patient)[1]["data"]["recordCalls"] is False, b)
+        step("and the page says they said no", rec(cid) == "SAID_NO")
+        s, b = call("PATCH", "/api/patient/privacy", patient, {"recordCalls": True})
+        step("turned back on, the page says they agreed", s == 200 and rec(cid) == "AGREED", b)
         # the salesperson books and moves consultations for their own leads
         s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)
         step("with one booked, the salesperson is told to change its time instead, and sees the doctor's free times",
@@ -529,6 +580,7 @@ def main():
         call("GET", f"/api/video/appointments/{held}/join", doctor)
         s, b = call("POST", f"/api/video/appointments/{held}/end", doctor)
         step("the doctor holds it and ends it", s == 200, b)
+        step("after the call the lead's page says not recorded (the patient never joined)", rec(held) == "NOT_RECORDED")
         opens_on = (date.fromisoformat(day) + timedelta(days=25)).isoformat()
         step("admin's sheet says the next one opens 25 days after it", sheet().get("followUpFrom") == opens_on, sheet().get("followUpFrom"))
         s, b = call("GET", f"/api/sales/patients/{pid}/slots?date={day}", seller2)

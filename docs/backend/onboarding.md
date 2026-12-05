@@ -245,9 +245,12 @@ mobile, consents, consentVersion, source: "free-check" }`, called when they tap 
   given or withdrawn.
 - **Call recording, not the AI scribe (3 Dec 2026 call).** The `AI` consent is gone (rows given to it stay on
   record and are revoked at the next step-8 save). `RECORDING` is shown first among the optional consents, on the
-  free check and in question 8, and starts ticked; the patient can untick it. Version `2026-12`. With it the Join
-  screen's "Record this call" starts ticked for each call (`recordCalls` on `GET /api/patient/profile`), and the
-  patient can still say no for that call. A pre-ticked box is a weak consent under the DPDP Act 2023, which asks
-  for a clear affirmative action: the per-call yes on the Join screen is the one relied on. Counsel to confirm. Store one row per consent: `userId`, `consentType`, `version`, `acceptedAt`
+  free check and in question 8, and starts ticked; the patient can untick it. Version `2026-12`. Since the client's
+  decision of 5 Dec 2026 (recording is automatic, no manual step) the Join screen's "Record this call" starts ticked
+  for every call unless the patient said no: unticked here (no `RECORDING` row beside a `TERMS` row of version
+  `2026-12` or later) or turned off in Profile, Privacy and security (a revoked row; `PATCH /api/patient/privacy`
+  `{ recordCalls }`). Someone who signed up before 4 Dec 2026 has no row and has not said no. The patient can always
+  untick it for that call. Decided against the 5 Dec security review's advice: a box that arrives ticked is a weak
+  consent under the DPDP Act 2023 s.6, which asks for a clear affirmative action. Counsel to confirm. Store one row per consent: `userId`, `consentType`, `version`, `acceptedAt`
   (server time), `revokedAt` (null while active). When a later step-8 save omits an active type, set
   its `revokedAt` instead of deleting it. `version` is `consentVersion` from config (bundled: `2026-09`).

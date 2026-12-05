@@ -1,8 +1,8 @@
 /**
- * Before joining: the camera and microphone check, then Join the call (or back home). The patient is also
- * asked, each call, whether it may be recorded (19 Nov 2026 call: only if the patient is ready for it): one
- * box on the screen they are already on, ticked when they agreed to recording at sign-up (3 Dec 2026 call),
- * else not. They can untick it for this call. Not ticked, nothing is recorded.
+ * Before joining: the camera and microphone check, then Join the call (or back home). The patient also has,
+ * each call, one box for recording it on the screen they are already on: ticked unless they said no at sign-up or
+ * in their profile (client, 5 Dec 2026: recording is automatic), with a plain sentence saying they can untick it
+ * for this call. Not ticked, nothing is recorded.
  */
 
 import Link from "next/link";
@@ -53,7 +53,8 @@ export default function PreJoin({
           <span>
             <strong>Record this call</strong>
             <span>
-              Only your care team can watch it. It is your choice for this call.
+              Only your care team can watch the recording. Untick the box if you
+              do not want this call recorded.
             </span>
           </span>
         </label>
