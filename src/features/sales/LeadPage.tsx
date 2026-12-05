@@ -33,7 +33,6 @@ import {
 import { formatRupees } from "@/lib/format/money";
 import { spacedMobile } from "@/lib/format/phone";
 import { errorMessage } from "@/lib/http/apiClient";
-import { listSalespeople, setSalesperson } from "@/services/medicineOpsService";
 import {
   actOnSalesLink,
   addLeadUpdate,
@@ -41,11 +40,14 @@ import {
   getLeadSlots,
   getLead,
   getSalesCallLink,
+  getSalesMe,
   listPlansOnSale,
+  listSalesTeam,
   makeNanoLink,
   makeSalesLink,
   recordSale,
   saveSaleForm,
+  setLeadSalesperson,
 } from "@/services/salesService";
 import type {
   CallStatus,
@@ -936,7 +938,10 @@ export default function LeadPage({
   const toast = useToast();
   const detail = useApiResource(`lead-${leadId}`, () => getLead(leadId));
   const plans = useApiResource("plans-on-sale", listPlansOnSale);
-  const team = useApiResource(admin ? "salespeople" : null, listSalespeople);
+  // an admin, or a sales lead on /sales, gives the lead to someone on the sales team
+  const me = useApiResource(admin ? null : "sales-me", getSalesMe);
+  const everyone = admin || Boolean(me.data?.admin);
+  const team = useApiResource(everyone ? "sales-team" : null, listSalesTeam);
   const data = detail.data?.lead.id === leadId ? detail.data : null;
   const lead = data?.lead;
   const waiting = lead?.stage === "LINK_SENT" || Boolean(data?.nanoLink);
@@ -1091,7 +1096,7 @@ export default function LeadPage({
               Details
             </h2>
             <dl className={s.facts}>
-              {admin && (
+              {everyone && (
                 <div>
                   <dt>Salesperson</dt>
                   <dd>
@@ -1101,7 +1106,10 @@ export default function LeadPage({
                       aria-label="Salesperson"
                       onChange={async (e) => {
                         try {
-                          await setSalesperson(lead.id, e.target.value || null);
+                          await setLeadSalesperson(
+                            lead.id,
+                            e.target.value || null,
+                          );
                           toast("Saved");
                           reload();
                         } catch (caught) {

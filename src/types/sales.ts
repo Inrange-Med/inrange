@@ -62,7 +62,15 @@ export type SalesMe = {
   patients: number;
   plansSold: number;
   linksWaiting: number;
+  /** sees every lead (an admin, or a sales lead): whose each one is, and gives a lead to someone else */
   admin: boolean;
+};
+
+/** Someone on the sales team, to give a lead to (GET /api/sales/team). */
+export type SalesTeamMember = {
+  id: string;
+  fullName: string;
+  active: boolean;
 };
 
 /** Where a lead stands, worked out from what has happened to them. */

@@ -4,6 +4,8 @@
   Every WhatsApp message, to patients and doctors, newest first: what it was, to whom, and whether it
   went (and why not: WhatsApp off, already paid, a failure from WhatsApp). In test mode an admin can
   play the patient's reply here. `version` reloads the list after an action elsewhere on the page.
+  On top (5 Dec 2026): "Send templates to WhatsApp for approval" and each template's state at WhatsApp; while
+  WhatsApp is not connected (test mode) a sentence says so instead.
 */
 
 import { useState } from "react";
@@ -14,8 +16,12 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { useApiResource } from "@/hooks/useApiResource";
 import { timeAgo } from "@/lib/format/dateTime";
 import { errorMessage } from "@/lib/http/apiClient";
-import { listMessages, playReply } from "@/services/medicineOpsService";
-import type { OpsMessage } from "@/types/medicineOps";
+import {
+  listMessages,
+  playReply,
+  syncWhatsAppTemplates,
+} from "@/services/medicineOpsService";
+import type { OpsMessage, TemplateStatus } from "@/types/medicineOps";
 import {
   MESSAGE_WORDS,
   REPLIES_FOR,
@@ -26,6 +32,79 @@ import s from "@/components/ui/styles/StaffPanels.module.css";
 
 const notSent = (m: OpsMessage) =>
   m.status === "FAILED" || m.status === "SKIPPED";
+
+/** A template's state at WhatsApp, in words. */
+const TEMPLATE_WORDS: Record<string, string> = {
+  APPROVED: "Approved",
+  PENDING: "Waiting for WhatsApp",
+  IN_APPEAL: "Waiting for WhatsApp",
+  REJECTED: "Refused",
+  PAUSED: "Paused",
+  DISABLED: "Switched off",
+  NOT_SUBMITTED: "Not sent",
+};
+
+/** The button that sends the templates to Meta, and what came back. */
+function TemplateSync({ mock }: { mock: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<TemplateStatus[] | null>(null);
+
+  if (mock)
+    return (
+      <p className={adminStyles.muted}>
+        WhatsApp is not connected yet, so the message templates cannot be sent
+        for approval. They can be sent once it is.
+      </p>
+    );
+  const send = async () => {
+    setBusy(true);
+    try {
+      const done = await syncWhatsAppTemplates();
+      setTemplates(done.templates);
+      setSaid(done.message);
+    } catch (caught) {
+      setSaid(errorMessage(caught, "The templates could not be sent."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={s.section}>
+      <button
+        type="button"
+        className={adminStyles.textBtn}
+        disabled={busy}
+        aria-busy={busy}
+        onClick={send}
+      >
+        {busy ? "Sending" : "Send templates to WhatsApp for approval"}
+      </button>
+      {said && (
+        <p className={adminStyles.muted} role="status">
+          {said}
+        </p>
+      )}
+      {templates && templates.length > 0 && (
+        <ul className={s.rows}>
+          {templates.map((t) => (
+            <li key={t.name} className={s.row}>
+              <span className={s.open}>
+                <span className={s.what}>{t.name}</span>
+                {t.note && <span className={s.sub}>{t.note}</span>}
+              </span>
+              <span className={s.side}>
+                <span className={adminStyles.muted}>
+                  {TEMPLATE_WORDS[t.status] ?? t.status}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export default function MessagesPanel({
   now,
@@ -77,6 +156,7 @@ export default function MessagesPanel({
           </span>
         )}
       </div>
+      <TemplateSync mock={mock} />
       {rows.length === 0 ? (
         <p className={adminStyles.empty}>No messages yet.</p>
       ) : (

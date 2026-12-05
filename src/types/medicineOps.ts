@@ -356,6 +356,24 @@ export type TeamMember = {
   desks: Desk[];
 };
 
+/** An admin. `liveOnly`: they see real data only (no test accounts). `you`: the admin looking. */
+export type AdminMember = {
+  id: string;
+  fullName: string | null;
+  mobile: string;
+  liveOnly: boolean;
+  you: boolean;
+};
+
+/** A WhatsApp template's state at Meta after "Send templates to WhatsApp for approval". */
+export type TemplateStatus = {
+  name: string;
+  /** APPROVED, PENDING, REJECTED, PAUSED, NOT_SUBMITTED... */
+  status: string;
+  category: string | null;
+  note: string | null;
+};
+
 /** Someone on the sales team. `rank` is their place among the active people, 1 the best; null once off the team. */
 export type Salesperson = {
   id: string;
@@ -372,6 +390,10 @@ export type Salesperson = {
   /** plans they sold that the patient has paid for, and those still waiting for payment */
   plansSold: number;
   plansWaiting: number;
+  /** a sales lead: sees every lead in the sales panel and gives a lead to someone else */
+  manager: boolean;
+  /** their sign-in sees real data only (no test accounts) */
+  liveOnly: boolean;
 } & SalespersonCard;
 
 /**

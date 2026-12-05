@@ -2,7 +2,8 @@
 
 /*
   /sales: a salesperson's dashboard. Their own numbers on top, then their leads (features/sales/LeadsBoard):
-  what to do today, each lead end to end, the payment link and the sales form.
+  what to do today, each lead end to end, the payment link and the sales form. A sales lead (`admin` on /sales/me)
+  sees every lead, with whose each one is.
 */
 
 import PageHead from "@/components/ui/PageHead";
@@ -20,7 +21,7 @@ export default function SalesView() {
     <main className={surfaceStyles.page}>
       <PageHead
         className={surfaceStyles.pageHead}
-        title="Your leads"
+        title={me.data?.admin ? "Every lead" : "Your leads"}
         sub={
           me.data
             ? [
@@ -39,7 +40,7 @@ export default function SalesView() {
             : "The leads assigned to you: their calls, their plans and your notes."
         }
       />
-      <LeadsBoard />
+      <LeadsBoard everyone={me.data?.admin} />
     </main>
   );
 }

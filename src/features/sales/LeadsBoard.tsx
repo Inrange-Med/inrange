@@ -2,7 +2,8 @@
 
 /*
   The sales dashboard (23 and 24 Nov 2026 calls). For a salesperson: the leads assigned to them and nobody
-  else's. For an admin (`admin`): every lead, by salesperson, with the same page for each.
+  else's. For an admin (`admin`): every lead, by salesperson, with the same page for each. A sales lead (`everyone`,
+  on /sales) sees every lead the same way, with whose each one is.
   The list is the team's sheet: one row a lead, one column a fact (Nano plan paid or not, blood test booked or
   not, consultation, call status), the thing to do next on the right. The lists: Not paid (call them, get the Nano
   plan paid), Paid (the care team's turn until the consultation), On a plan. It opens
@@ -26,11 +27,11 @@ import { shortDate, relativeDayName } from "@/lib/format/dateTime";
 import { formatRupees } from "@/lib/format/money";
 import { spacedMobile } from "@/lib/format/phone";
 import { errorMessage } from "@/lib/http/apiClient";
-import { listSalespeople } from "@/services/medicineOpsService";
 import {
   getSalesCallLink,
   listLeads,
   listSalesDays,
+  listSalesTeam,
 } from "@/services/salesService";
 import {
   bloodTestWords,
@@ -53,10 +54,14 @@ import b from "./LeadsBoard.module.css";
 
 export default function LeadsBoard({
   admin = false,
+  everyone = false,
 }: {
   /** every lead, with who has each; the page and its actions are the same */
   admin?: boolean;
+  /** a sales lead on /sales: every lead, with who has each */
+  everyone?: boolean;
 }) {
+  const byPerson = admin || everyone;
   const toast = useToast();
   const [query, setQuery] = useState("");
   const q = useDeferredValue(query.trim());
@@ -71,7 +76,7 @@ export default function LeadsBoard({
       : admin
         ? "all"
         : "todo";
-  const seller = admin ? (params.get("seller") ?? "") : "";
+  const seller = byPerson ? (params.get("seller") ?? "") : "";
   // the filters set, by their key ("status" is the sales call, as before)
   const filters = Object.fromEntries(
     FILTERS.map((f) => [f.key, params.get(f.key) ?? ""]),
@@ -92,7 +97,7 @@ export default function LeadsBoard({
   const leads = useApiResource(`leads-${q}-${seller}`, () =>
     listLeads(q, seller),
   );
-  const team = useApiResource(admin ? "salespeople" : null, listSalespeople);
+  const team = useApiResource(byPerson ? "sales-team" : null, listSalesTeam);
   const days = useApiResource("sales-days", listSalesDays);
   const base = admin ? "/admin/medicine/leads" : "/sales/leads";
 
@@ -184,7 +189,7 @@ export default function LeadsBoard({
           aria-label="Find a lead by name or mobile"
           onChange={(e) => setQuery(e.target.value)}
         />
-        {admin && (
+        {byPerson && (
           <select
             className={s.input}
             value={seller}
@@ -270,7 +275,7 @@ export default function LeadsBoard({
                 <th scope="col">Blood test</th>
                 <th scope="col">Consultation</th>
                 <th scope="col">Call status</th>
-                {admin && <th scope="col">Salesperson</th>}
+                {byPerson && <th scope="col">Salesperson</th>}
                 <th scope="col">Do next</th>
               </tr>
             </thead>
@@ -336,7 +341,7 @@ export default function LeadsBoard({
                         </small>
                       )}
                     </td>
-                    {admin && (
+                    {byPerson && (
                       <td data-hide="true">
                         {lead.salesperson ?? "Not assigned"}
                       </td>

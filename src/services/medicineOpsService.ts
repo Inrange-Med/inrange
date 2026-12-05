@@ -27,9 +27,12 @@
  *   POST  /api/admin/medicine/orders/:id/cancel            { reason }: full refund (admin)
  *   GET   /api/admin/medicine/messages                     every message sent or skipped
  *   POST  /api/admin/medicine/messages/:id/reply           { code?, text? }: plays the patient's reply while WhatsApp is mocked (admin)
+ *   POST  /api/admin/whatsapp/templates/sync               sends the templates to Meta for approval -> each one's status (admin)
  *   GET   /api/admin/medicine/numbers?days=                the measures (admin)
  *   GET   /api/admin/coaches   POST /api/admin/coaches     the coaches; PATCH /api/admin/coaches/:id { kind } (admin)
  *   GET   /api/admin/team   POST /api/admin/team   PATCH /api/admin/team/:id   the operations team and their desks (admin)
+ *   GET   /api/admin/admins   POST /api/admin/admins { fullName, mobile, liveOnly }   the admins (admin)
+ *   PATCH /api/admin/admins/:id { liveOnly }   DELETE /api/admin/admins/:id   real data only; takes one off (admin)
  *   POST  /api/admin/medicine/patients/:id/payment-links   the sales form: makes a payment link -> { url } (admin)
  *   POST  /api/admin/payment-links/:id/check|cancel|simulate-paid  asks Razorpay, withdraws, or plays a test payment (admin)
  *   GET   /api/admin/payments                              every payment link, and payments matched to no order or link (admin)
@@ -46,14 +49,15 @@
  *   POST  /api/admin/lab-bookings/:id/payment-link|paid|move|cancel   (admin)
  *   GET   /api/admin/salespeople                           the sales team, best first, with each one's numbers (admin)
  *   POST  /api/admin/salespeople                           { fullName, mobile?, ...card } -> the list (admin)
- *   PATCH /api/admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads, ...card }
- *                                                          -> the list (admin); card: the counsellor card's details
+ *   PATCH /api/admin/salespeople/:id                       any of { fullName, mobile, active, rank, newLeads, manager, liveOnly,
+ *                                                          ...card } -> the list (admin); card: the counsellor card's details
  */
 
 import { apiRequest, listFrom, type ApiEnvelope } from "@/lib/http/apiClient";
 import type { LinkForm, PlanOnSale } from "@/types/sales";
 import type { Desk } from "@/lib/session/authSession";
 import type {
+  AdminMember,
   CallLinks,
   Coach,
   CoachKind,
@@ -77,6 +81,7 @@ import type {
   Salesperson,
   SalespersonCard,
   TaskOutcome,
+  TemplateStatus,
   UnmatchedLine,
 } from "@/types/medicineOps";
 
@@ -316,6 +321,17 @@ export async function playReply(
   return body.data?.outcome ?? "Done";
 }
 
+/** Sends the WhatsApp templates to Meta for approval; each one's status. Refused in words while WhatsApp is not connected. */
+export async function syncWhatsAppTemplates(): Promise<{
+  templates: TemplateStatus[];
+  message: string;
+}> {
+  const body = await apiRequest<
+    ApiEnvelope<TemplateStatus[]> & { message?: string }
+  >("/api/admin/whatsapp/templates/sync", { method: "POST" });
+  return { templates: body.data ?? [], message: body.message ?? "Sent" };
+}
+
 export async function getNumbers(days = 30): Promise<OpsMeasure[]> {
   const body = await apiRequest<ApiEnvelope<{ measures: OpsMeasure[] }>>(
     `${base}/numbers?days=${days}`,
@@ -364,6 +380,44 @@ export async function setTeamDesks(id: string, desks: Desk[]): Promise<string> {
     body: { desks },
   });
   return body?.message ?? "Saved";
+}
+
+export async function listAdmins(): Promise<AdminMember[]> {
+  return listFrom<AdminMember>(await apiRequest("/api/admin/admins"), "admins");
+}
+
+/** Adds an admin; they sign in with this number. Returns the server's words. */
+export async function addAdmin(input: {
+  fullName: string;
+  mobile: string;
+  liveOnly: boolean;
+}): Promise<string> {
+  const body = await apiRequest<{ message?: string }>("/api/admin/admins", {
+    method: "POST",
+    body: input,
+  });
+  return body?.message ?? "Added";
+}
+
+/** Real data only on or off for an admin. Returns the server's words. */
+export async function setAdminLiveOnly(
+  id: string,
+  liveOnly: boolean,
+): Promise<string> {
+  const body = await apiRequest<{ message?: string }>(
+    `/api/admin/admins/${id}`,
+    { method: "PATCH", body: { liveOnly } },
+  );
+  return body?.message ?? "Saved";
+}
+
+/** Takes an admin off; they are signed out at once. Returns the server's words. */
+export async function removeAdmin(id: string): Promise<string> {
+  const body = await apiRequest<{ message?: string }>(
+    `/api/admin/admins/${id}`,
+    { method: "DELETE" },
+  );
+  return body?.message ?? "Removed";
 }
 
 export async function addCoach(input: {
@@ -557,7 +611,10 @@ export async function addSalesperson(
 export async function updateSalesperson(
   id: string,
   changes: Partial<
-    Pick<Salesperson, "fullName" | "active" | "newLeads"> &
+    Pick<
+      Salesperson,
+      "fullName" | "active" | "newLeads" | "manager" | "liveOnly"
+    > &
       SalespersonCard & {
         mobile: string;
         rank: number;
