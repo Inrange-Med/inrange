@@ -556,11 +556,15 @@ def main():
     step("another salesperson cannot", s == 404, b)
     values = [{"code": c, "name": "", "value": v, "unit": "", "low": None, "high": None} for c, v in
               {"HBA1C": 5.9, "FBS": 104, "INSULIN": 18.6, "TG": 186, "HDL": 39, "LDL": 136, "TC": 212, "TSH": 3.1, "SGPT": 48}.items()]
-    form = {"age": 38, "heightCm": 162, "weightKg": 84, "planId": rr_plan, "medicine": None}
+    form = {"age": 38, "heightCm": 162, "weightKg": 84, "planId": rr_plan, "medicineId": None}
     s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values[:2]})
     step("a report needs at least three values", s == 422, b)
-    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values, "medicine": "Not prescribed 5 mg"})
-    step("and never names a medicine that is not on their prescription", s == 422, b)
+    s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values, "medicineId": "Made up|3"})
+    step("and takes a medicine only from the packs on the list", s == 422, b)
+    s, b = call("GET", f"/api/sales/patients/{pid}/range-report", seller2)
+    packs = b["data"]["medicines"]
+    step("the medicine packs carry only what a customer is shown: the printed price and theirs",
+         packs and all(set(m) == {"id", "name", "months", "doses", "mrpRupees", "priceRupees", "discountPercent"} and m["priceRupees"] < m["mrpRupees"] for m in packs), packs[:2])
     s, b = call("POST", f"/api/sales/patients/{pid}/range-report", seller2, {**form, "values": values})
     step("the report is made", s == 200 and b["data"]["id"], b)
     rid = b["data"]["id"]

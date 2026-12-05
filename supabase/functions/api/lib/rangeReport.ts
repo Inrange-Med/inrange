@@ -103,21 +103,31 @@ function bar(v: number, low: number | null, high: number | null) {
   return { at: pos(v), from: low != null ? pos(low) : 0, to: high != null ? pos(high) : 1 };
 }
 
-export type Plan = { name: string; months: number; priceRupees: number; doctorConsults: number | null; coachCalls: number | null };
+export type Plan = { name: string; months: number; priceRupees: number; mrpRupees?: number | null; doctorConsults: number | null; coachCalls: number | null };
+/**
+ * The medicine the plan is sold with (pricing sheet "With Medication", 5 Dec 2026): a pack of 3 or 6 months, one
+ * pen a month on the usual step-up, at the printed MRP and at the customer's price after the pack's discount.
+ * Only what a customer is shown: never a cost, a floor or a margin.
+ */
+export type Medicine = { name: string; months: number; doses: string[]; mrpRupees: number; priceRupees: number; discountPercent: number };
 export type Input = {
   patient: { name: string; age: number; sex: Sex; heightCm: number; weightKg: number };
   values: Value[];
   plan: Plan;
-  /** a medicine on their signed prescription, when the plan is sold with it */
-  medicine: string | null;
+  /** the other plan lengths on sale, for "Also available as" */
+  otherMonths?: number[];
+  /** the medicine the doctor named on the call, chosen by the counsellor (5 Dec 2026 call) */
+  medicine: Medicine | null;
   doctor: { name: string; qualification: string | null; registration: string | null } | null;
   counsellor: string | null;
+  /** the sample was collected at home through us */
+  atHome?: boolean;
   madeOn: string;
 };
 
 type Problem = { title: string; text: string; chips: string[] };
 export type RangeReport = {
-  v: 1; madeOn: string;
+  v: 2; madeOn: string;
   patient: Input["patient"] & { first: string; bmi: number; bmiBand: string };
   doctor: Input["doctor"]; counsellor: string | null;
   counts: { in: number; edge: number; out: number; total: number };
@@ -129,7 +139,12 @@ export type RangeReport = {
   targets: { midMonth: number; rows: { name: string; now: string; mid: string; end: string }[] };
   /** only with a medicine: what the published trial saw, for their weight */
   possible: { fromKg: number; toKg: number; lossKg: number; firstKg: number } | null;
-  plan: { name: string; months: number; priceRupees: number; lines: string[]; medicine: string | null };
+  plan: { name: string; months: number; priceRupees: number; mrpRupees: number | null; lines: string[]; medicine: Medicine | null; also: string | null;
+    /** the programme and the medicine pack together: the printed price, what they pay and what they save */
+    total: { mrpRupees: number; priceRupees: number; saveRupees: number; perMonthRupees: number } };
+  /** tests worth adding, from what the values suggest */
+  suggest: { tests: string[]; text: string } | null;
+  atHome: boolean;
 };
 
 /** Indian adults (WHO Asia-Pacific): healthy 18.5 to 22.9, overweight from 23, obese from 25. */
@@ -181,7 +196,7 @@ export function buildReport(input: Input): RangeReport {
       ? { title: "Blood sugar in the diabetes range", chips: sugar.map(chip),
           text: "Your sugar readings are in the range doctors call diabetes. Your doctor confirms this and plans the treatment with you. It responds well to steady weight loss, changes in food and, where needed, medicine." }
       : { title: "Early insulin resistance", chips: sugar.map(chip),
-          text: "Your body is making more insulin than it should to keep your sugar steady. This drives hunger, cravings and weight around the middle, and makes weight harder to lose by dieting alone." });
+          text: "Your body is producing more insulin than it should to keep your sugar steady. This is what drives hunger, cravings and weight around the middle, and it's why dieting alone hasn't held." });
     ahead.push(diabetes
       ? { when: "Over time", text: "Sugar that stays high slowly strains the eyes, kidneys, nerves and heart. Bringing it down early protects them." }
       : (got.get("HBA1C") ?? 0) >= 5.7
@@ -195,14 +210,15 @@ export function buildReport(input: Input): RangeReport {
     problems.push({ title: "Heart and cholesterol risk", chips: heart.map(chip),
       text: [pattern ? "Your cholesterol pattern, high triglycerides with low HDL, is the one most linked to excess weight."
         : lipids.length ? "Some of your cholesterol values are outside the range that protects the heart." : "",
-        st.get("HSCRP") === "HIGH" ? "Your raised hs-CRP shows low-grade inflammation in the body." : ""].filter(Boolean).join(" ") });
-    ahead.push({ when: "2 to 5 years", text: "Cholesterol and inflammation values like these, left as they are, steadily raise the risk of heart disease." });
+        st.get("HSCRP") === "HIGH" ? (lipids.length ? "Your raised hs-CRP shows low-grade inflammation on top of it." : "Your raised hs-CRP shows low-grade inflammation in the body.") : ""].filter(Boolean).join(" ") });
+    ahead.push({ when: "2 to 5 years", text: pattern && st.get("HSCRP") === "HIGH" ? "High triglycerides, low HDL and inflammation together steadily raise the risk of heart disease."
+      : "Cholesterol and inflammation values like these, left as they are, steadily raise the risk of heart disease." });
   }
   const liver = off("SGPT", "SGOT");
   if (liver.length) {
     problems.push({ title: "Liver under strain", chips: liver.map(chip),
-      text: "A raised liver enzyme often reflects fat building up in the liver. It usually improves as weight comes down." });
-    ahead.push({ when: "Over time", text: "A raised liver enzyme with extra weight often means a fatty liver, which can progress if the weight stays on." });
+      text: "A raised SGPT often reflects fat building up in the liver. It usually improves as weight comes down." });
+    ahead.push({ when: "Over time", text: "A raised SGPT with extra weight often means a fatty liver, which can progress if the weight stays on." });
   }
   const low = off("VITD", "B12", "HB");
   if (low.length)
@@ -252,37 +268,53 @@ export function buildReport(input: Input): RangeReport {
   const good = rows.filter((r) => r.status === "IN");
   const fine = (label: string, ...codes: string[]) => (codes.some((c) => st.has(c)) && !flagged(...codes).length ? label : "");
   const strengths = [fine("kidneys", "CREAT", "EGFR"), fine("thyroid", "TSH"), fine("liver", "SGPT", "SGOT"), fine("blood sugar", "HBA1C", "FBS")].filter(Boolean);
+  const count = (k: number) => ["no", "one", "two", "three", "four", "five", "six"][k] ?? String(k);
+  const n = problems.length;
   const short = !rows.length ? ""
-    : !out.length ? `All ${rows.length} of your values are in range${edge.length ? `, with ${edge.length} close to the edge` : ""}. This is a good report, and the plan is to keep it that way while your weight comes down.`
-    : `${good.length + edge.length} of your ${rows.length} values are in range${strengths.length ? `, and your ${list(strengths)} look healthy` : ""}. ${out.length} ${out.length === 1 ? "is" : "are"} out of range${
-        problems.length ? `, and ${out.length === 1 ? "it points" : "they point"} to ${problems.length === 1 ? "one thing" : `${problems.length} things`} that can be improved` : ""}.`;
+    : !out.length ? `This is a good report. All ${rows.length} of your values are in range${edge.length ? `, with ${edge.length} close to the edge` : ""}. The plan is to keep them there while your weight comes down.`
+    : `This isn't a bad report.${strengths.length ? ` Your ${list(strengths)} ${strengths.length === 1 && !/s$/.test(strengths[0]) ? "is" : "are"} healthy.` : ""} But ${out.length} ${out.length === 1 ? "value is" : "values are"} out of range${
+        n > 1 ? `, and they aren't random. They point to ${count(n)} things, and all ${count(n)} can be improved.` : n === 1 ? ", and it can be improved." : "."}`;
   const openOptions = fine("kidneys", "CREAT", "EGFR") && fine("thyroid", "TSH");
 
   // a patient with no consultation yet has no doctor: the lines then name none ("4 doctor reviews, one every month")
-  const plan = input.plan, doctor = input.doctor?.name ?? "your doctor", withDoctor = input.doctor ? ` with ${input.doctor.name}` : "";
+  // tests worth adding (the sample's "worth adding, if your doctor agrees")
+  const iron = st.get("HB") === "LOW" || st.get("MCV") === "LOW";
+  const fatty = st.get("SGPT") === "HIGH";
+  const suggest = iron || fatty ? {
+    tests: [iron ? "Ferritin and iron studies" : "", fatty ? "Liver ultrasound" : ""].filter(Boolean),
+    text: [iron ? `Your haemoglobin${st.has("MCV") && st.get("MCV") !== "IN" ? " and MCV suggest" : " suggests"} your iron stores may be low` : "",
+      fatty ? `${iron ? "and your" : "Your"} SGPT suggests looking at your liver` : ""].filter(Boolean).join(", ") + ".",
+  } : null;
+  const plan = input.plan, mrp = Math.max(plan.mrpRupees ?? 0, plan.priceRupees), pay = plan.priceRupees + (input.medicine?.priceRupees ?? 0);
   return {
-    v: 1, madeOn: input.madeOn,
+    v: 2, madeOn: input.madeOn,
     patient: { ...p, first: firstName(p.name), bmi, bmiBand: bmiBand(bmi) },
     doctor: input.doctor, counsellor: input.counsellor,
     counts: { in: good.length, edge: edge.length, out: out.length, total: rows.length },
     short,
-    goodNote: openOptions ? "Your kidneys and thyroid are working well. That matters, because it keeps every treatment option open when your care is planned." : null,
-    sumNote: problems.length > 1 ? "These respond to the same things: steady weight loss, better food, more movement and, if your doctor finds it right, medicine. Improving the first usually helps the others." : null,
+    goodNote: openOptions ? "Your kidneys and thyroid are working well, which matters: it means we have every option open when we plan your treatment." : null,
+    sumNote: n > 1 ? `The good news is that ${n === 2 ? "both" : `all ${count(n)}`} respond to the same things: steady weight loss, better food, more movement and, if needed, the right medicine. Fix the first one and the other${n === 2 ? " usually follows" : ` ${count(n - 1)} usually follow`}.` : null,
     good, out, edge, problems, hidden, ahead,
     targets: { midMonth, rows: targets },
     // Jastreboff et al., NEJM 2022: 20.9% at 72 weeks in the highest-dose group; the page says so and that results vary
     possible: input.medicine ? { fromKg: p.weightKg, toKg: Math.round(p.weightKg * 0.79), lossKg: Math.round(p.weightKg * 0.21), firstKg: round(p.weightKg * 0.05, 1) } : null,
     plan: {
-      name: plan.name, months: plan.months, priceRupees: plan.priceRupees, medicine: input.medicine,
+      name: input.medicine ? "inrange GLP-1 programme" : "inrange programme", months: plan.months, priceRupees: plan.priceRupees,
+      mrpRupees: mrp > plan.priceRupees ? mrp : null, medicine: input.medicine,
+      also: input.otherMonths?.length ? `Also available as ${list(input.otherMonths.map(String))} month plans` : null,
+      total: { mrpRupees: mrp + (input.medicine?.mrpRupees ?? 0), priceRupees: pay, saveRupees: mrp + (input.medicine?.mrpRupees ?? 0) - pay,
+        perMonthRupees: Math.round(pay / plan.months) },
+      // the sample's own five lines
       lines: [
-        plan.doctorConsults ? `${plan.doctorConsults} doctor ${plan.doctorConsults === 1 ? "review" : "reviews"}${withDoctor}, one every month` : `A doctor review every month${withDoctor}`,
-        plan.coachCalls ? `Your health coach, with ${plan.coachCalls} ${plan.coachCalls === 1 ? "call" : "calls"} and check-ins every week` : "Your health coach, with check-ins every week",
-        "Your coach is there any day for questions and side effects",
-        "A food plan built around what is cooked in your home",
-        "The inrange app for your tracker, reminders and records",
-        input.medicine ? `${input.medicine}, as prescribed by ${doctor}, billed separately at the printed MRP` : "Medicine only if your doctor prescribes it, billed separately at the printed MRP",
+        `Monthly doctor reviews${input.doctor ? ` with ${input.doctor.name}` : ""}`,
+        "Your coach, with weekly WhatsApp check-ins",
+        "A food plan built around your home kitchen",
+        "Repeat tests to measure your progress",
+        input.medicine ? `${input.medicine.name} for ${input.medicine.months} months, from our own licensed pharmacy` : "Medicine only if prescribed, at printed MRP",
       ],
     },
+    suggest,
+    atHome: Boolean(input.atHome),
   };
 }
 
@@ -309,7 +341,8 @@ if (import.meta.main) {
   const r = buildReport({
     patient: { name: "Priya Sharma", age: 38, sex: "Female", heightCm: 162, weightKg: 84 },
     values: Object.entries(sample).map(([code, value]) => ({ code, name: "", value, unit: "", low: null, high: null })),
-    plan: { name: "inrange 4 months", months: 4, priceRupees: 9999, doctorConsults: 4, coachCalls: 4 }, medicine: "Mounjaro",
+    plan: { name: "inrange 3 months", months: 3, priceRupees: 16999, mrpRupees: 20000, doctorConsults: 3, coachCalls: 12 }, otherMonths: [6, 12],
+    medicine: { name: "Wegovy FlexTouch", months: 3, doses: ["0.25 mg", "0.5 mg", "1 mg"], mrpRupees: 22860, priceRupees: 19888, discountPercent: 13 },
     doctor: { name: "Dr. Rohan Verma", qualification: "MBBS, MD", registration: null }, counsellor: "Ananya", madeOn: "2026-12-02",
   });
   const eq = (what: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
@@ -319,7 +352,7 @@ if (import.meta.main) {
   eq("in", r.good.map((x) => x.code).sort(), ["B12", "CREAT", "EGFR", "MCHC", "PLT", "RDW", "TSH", "WBC"]);
   eq("homa", r.out.find((x) => x.code === "HOMA")!.value, "4.8");
   eq("hidden", r.hidden.map((h) => h.value), ["4.8", "0.32", "9.18", "37"]);
-  eq("weight", r.targets.rows[0], { name: "Weight", now: "84 kg", mid: "< 79.8", end: "< 73.9 kg" });
+  eq("weight", r.targets.rows[0], { name: "Weight", now: "84 kg", mid: "< 80.9", end: "< 73.9 kg" });
   eq("possible", r.possible, { fromKg: 84, toKg: 66, lossKg: 18, firstKg: 4.2 });
   eq("problems", r.problems.map((x) => x.title), ["Early insulin resistance", "Heart and cholesterol risk", "Liver under strain", "Low nutrients"]);
   eq("men", statusOf(45, ...rangeOf(BY_CODE.get("HDL")!, "Male")), "IN");
@@ -338,9 +371,11 @@ if (import.meta.main) {
   eq("up to", ["HBA1C", "TC", "SGPT", "BASO"].map((c) => row(c).ref), ["up to 5.6", "up to 200", "up to 50", "up to 2"]);
   eq("up to status", ["HBA1C", "TC", "SGPT", "BASO", "HB"].map((c) => row(c).status), ["IN", "HIGH", "IN", "IN", "IN"]);
   eq("up to bar", [row("SGPT").from, row("HB").from > 0], [0, true]);
-  eq("no doctor", real.plan.lines.slice(0, 1), ["4 doctor reviews, one every month"]);
-  eq("no doctor words", real.plan.lines.filter((l) => /with your doctor|by your doctor,/.test(l)), []);
-  eq("one doctor", buildReport({ ...realInput, doctor: { name: "Dr. Rohan Verma", qualification: null, registration: null } }).plan.lines[0],
-    "4 doctor reviews with Dr. Rohan Verma, one every month");
+  eq("no doctor", real.plan.lines[0], "Monthly doctor reviews");
+  eq("plan card", [r.plan.name, r.plan.also, r.plan.lines[0], r.plan.lines[4]], ["inrange GLP-1 programme", "Also available as 6 and 12 month plans", "Monthly doctor reviews with Dr. Rohan Verma", "Wegovy FlexTouch for 3 months, from our own licensed pharmacy"]);
+  // the pricing sheet's own row: 3M Program + 3M Wegovy, package MRP 42,860, to the customer 36,887
+  eq("package", r.plan.total, { mrpRupees: 42860, priceRupees: 36887, saveRupees: 5973, perMonthRupees: 12296 });
+  eq("short", r.short, "This isn't a bad report. Your kidneys and thyroid are healthy. But 12 values are out of range, and they aren't random. They point to four things, and all four can be improved.");
+  eq("suggest", r.suggest, { tests: ["Ferritin and iron studies", "Liver ultrasound"], text: "Your haemoglobin and MCV suggest your iron stores may be low, and your SGPT suggests looking at your liver." });
   console.log("range report: ok");
 }
