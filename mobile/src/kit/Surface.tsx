@@ -36,7 +36,8 @@ export function Row({
 }: {
   title: string;
   detail?: string;
-  value?: string;
+  /** text at the end; a price with a genuine earlier price shows the cart's pattern: struck "was" above "now" */
+  value?: string | { now: string; was: string };
   onPress?: () => void;
   last?: boolean;
   accessibilityHint?: string;
@@ -49,7 +50,14 @@ export function Row({
         <Text variant="bodyStrong">{title}</Text>
         {detail ? <Text variant="small" tone="ink3">{detail}</Text> : null}
       </View>
-      {value ? <Text variant="small" tone="ink2" style={styles.value}>{value}</Text> : null}
+      {typeof value === "string" ? (
+        <Text variant="small" tone="ink2" style={styles.value}>{value}</Text>
+      ) : value ? (
+        <View style={styles.priceCol}>
+          <Text variant="small" tone="ink3" style={styles.struck}>{value.was}</Text>
+          <Text variant="smallStrong">{value.now}</Text>
+        </View>
+      ) : null}
       {onPress ? <Chevron /> : null}
     </View>
   );
@@ -57,7 +65,7 @@ export function Row({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[title, detail, value].filter(Boolean).join(", ")}
+      accessibilityLabel={[title, detail, typeof value === "string" ? value : value ? `${value.now}, was ${value.was}` : null].filter(Boolean).join(", ")}
       accessibilityHint={accessibilityHint}
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
@@ -97,6 +105,8 @@ const styles = StyleSheet.create({
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth * 2, borderBottomColor: color.hairCard },
   rowText: { flex: 1, gap: 2 },
   value: { maxWidth: "45%", textAlign: "right" },
+  priceCol: { alignItems: "flex-end" },
+  struck: { textDecorationLine: "line-through" },
   pill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, height: 32, paddingLeft: 4, paddingRight: 14, borderRadius: radius.pill, backgroundColor: color.ink },
   pillN: { width: 24, height: 24, borderRadius: 12, backgroundColor: color.paper, alignItems: "center", justifyContent: "center" },
   pillNText: { color: color.ink, letterSpacing: 0, fontSize: 11 },

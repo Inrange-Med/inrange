@@ -20,8 +20,9 @@ export function LabPackageStep({ chosenCode, onChoose }: { chosenCode: string | 
   if (packages.data === null) return <Empty title="Booking home blood tests is not available yet." />;
 
   const ordered = [...packages.data].sort((a, b) => Number(b.coveredByPlan) - Number(a.coveredByPlan));
+  // the cart's pattern: the struck earlier price above the price (one discount style across the app, design review)
   const priceOf = (item: LabPackage) =>
-    item.coveredByPlan ? "Covered" : item.listPrice > item.price ? `${formatRupees(item.price)}, was ${formatRupees(item.listPrice)}` : formatRupees(item.price);
+    item.coveredByPlan ? "Covered" : item.listPrice > item.price ? { now: formatRupees(item.price), was: formatRupees(item.listPrice) } : formatRupees(item.price);
 
   return (
     <View style={{ gap: space.md }}>

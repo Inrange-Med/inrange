@@ -17,12 +17,13 @@ export function Notice({ tone = "info", title, body, action, onAction }: { tone?
 }
 
 /** Nothing here yet: one sentence on why, and the next step if there is one. */
-export function Empty({ title, body, action, onAction }: { title: string; body?: string; action?: string; onAction?: () => void }) {
+/** `main`: the action is the screen's one main step (green), when nothing else on the screen is. */
+export function Empty({ title, body, action, onAction, main = false }: { title: string; body?: string; action?: string; onAction?: () => void; main?: boolean }) {
   return (
     <View style={styles.empty}>
       <Text variant="cardTitle" style={styles.center}>{title}</Text>
       {body ? <Text variant="small" style={styles.center}>{body}</Text> : null}
-      {action && onAction ? <View style={{ marginTop: space.md, alignSelf: "stretch" }}><Button kind="ghost" label={action} onPress={onAction} /></View> : null}
+      {action && onAction ? <View style={{ marginTop: space.md, alignSelf: "stretch" }}><Button kind={main ? "main" : "ghost"} label={action} onPress={onAction} /></View> : null}
     </View>
   );
 }

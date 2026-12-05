@@ -6,6 +6,7 @@
  * plan or the paid care package covers is booked at once instead.
  */
 
+import { keepTogether } from "@m/lib/keepTogether";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import type { LabBookingState, LabBookingStep } from "@m/features/lab-booking/useLabBookingFlow";
@@ -72,7 +73,7 @@ export function ReviewAndPayStep({
   const rows: { label: string; value: string; step: LabBookingStep }[] = [
     { label: carePackage ? "Package" : "Test", value: billName, step: "package" },
     { label: "When", value: when, step: "time" },
-    { label: "Where", value: addressText(address), step: "address" },
+    { label: "Where", value: keepTogether(addressText(address)), step: "address" },
     { label: "For", value: `${patient.name}, ${patient.age}, ${patient.gender.toLowerCase()}`, step: "patient" },
   ];
 

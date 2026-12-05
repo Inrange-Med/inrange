@@ -73,7 +73,7 @@ export default function Appointments() {
                 />
               ))
             ) : (
-              <Empty title="Nothing booked yet." action="Book a consultation" onAction={() => router.push("/appointments/book")} />
+              <Empty title="Nothing booked yet." action="Book a consultation" main onAction={() => router.push("/appointments/book")} />
             )}
           </Card>
 

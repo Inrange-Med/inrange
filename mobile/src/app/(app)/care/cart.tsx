@@ -1,4 +1,5 @@
 import { usePrivateScreen } from "@m/lib/usePrivateScreen";
+import { keepTogether } from "@m/lib/keepTogether";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useNewAddressForm } from "@/features/lab-booking/useNewAddressForm";
@@ -111,7 +112,7 @@ function DeliveryAddress({ address, onChoose }: { address: MedicineCart["address
 
   return (
     <>
-      <Row title={address.name || address.line} detail={address.name ? address.line : undefined} value="Change" last onPress={show} />
+      <Row title={keepTogether(address.name || address.line)} detail={address.name ? keepTogether(address.line) : undefined} value="Change" last onPress={show} />
       <Sheet open={open} onClose={close} title="Deliver to">
         <SheetBody>
           {adding ? (
@@ -130,7 +131,7 @@ function DeliveryAddress({ address, onChoose }: { address: MedicineCart["address
               {(saved ?? []).map((option) => (
                 <Row
                   key={option.id}
-                  title={option.addressLine}
+                  title={keepTogether(option.addressLine)}
                   detail={[option.landmark, option.city, option.pincode].filter(Boolean).join(", ")}
                   value={String(option.id) === address.id ? "Chosen" : undefined}
                   onPress={() => {

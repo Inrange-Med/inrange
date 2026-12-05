@@ -7,6 +7,7 @@
  * location module, which this build does not carry, so the search is the way in.
  */
 
+import { keepTogether } from "@m/lib/keepTogether";
 import { useState } from "react";
 import { View } from "react-native";
 import { useNewAddressForm } from "@/features/lab-booking/useNewAddressForm";
@@ -71,7 +72,7 @@ export function CollectionAddressStep({ chosenId, onChoose }: { chosenId: number
       {list.map((address) => (
         <Card key={address.id} style={{ paddingVertical: space.xs, gap: 0 }}>
           <Row
-            title={address.addressLine}
+            title={keepTogether(address.addressLine)}
             detail={[address.landmark, address.city, address.pincode, address.isPrimary ? "Primary" : ""].filter(Boolean).join(", ")}
             value={checkingId === address.id ? "Checking" : address.id === chosenId ? "Chosen" : undefined}
             last
@@ -202,7 +203,7 @@ function RemoveAddressSheet({ address, onClose, onRemoved }: { address: Address 
 
   return (
     <Sheet open={address !== null} onClose={onClose} title="Remove this address">
-      <Text variant="body">{address ? [address.addressLine, address.city, address.pincode].filter(Boolean).join(", ") : ""}</Text>
+      <Text variant="body">{address ? keepTogether([address.addressLine, address.city, address.pincode].filter(Boolean).join(", ")) : ""}</Text>
       {error ? <Notice tone="error" title={error} /> : null}
       <Button kind="danger" label={busy ? "Removing" : "Remove address"} busy={busy} onPress={remove} />
       <Button kind="quiet" label="Keep it" onPress={onClose} />
