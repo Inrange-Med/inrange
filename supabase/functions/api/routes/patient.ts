@@ -486,24 +486,30 @@ const MAX_REPORT_BYTES = 10 * 1024 * 1024;
 
 // The patient gives only the file: a typed "date on the report" could be anything, so the admin reads
 // the date printed on the report itself, with the facts lib/fileCheck.ts reads from the file.
+const reportView = (r: Record<string, unknown>) => ({
+  id: r.id,
+  title: r.title ?? "Report",
+  source: r.source === "LAB" ? "LAB_BOOKING" : "UPLOADED",
+  file: r.file_path ? `/api/files/reports/${r.id}` : null,
+  reportDate: r.report_day ?? "",
+  labBookingId: r.lab_booking_id ?? null,
+  addedAt: r.uploaded_at,
+  reviewStatus: r.review_status ?? null,
+  reviewNote: r.review_note ?? null,
+});
+
 async function toReport(r: Record<string, unknown>) {
-  return {
-    id: r.id,
-    title: r.title ?? "Report",
-    source: r.source === "LAB" ? "LAB_BOOKING" : "UPLOADED",
-    file: r.file_path ? `/api/files/reports/${r.id}` : null,
-    // ponytail: the signed link stays until the web app that opens `file` is live; then delete it
-    fileUrl: r.source === "LAB" ? null : await signedUrl("reports", r.file_path as string | null),
-    reportDate: r.report_day ?? "",
-    labBookingId: r.lab_booking_id ?? null,
-    addedAt: r.uploaded_at,
-    reviewStatus: r.review_status ?? null,
-    reviewNote: r.review_note ?? null,
-  };
+  // ponytail: the signed link stays until the web app that opens `file` is live; then delete it
+  return { ...reportView(r), fileUrl: r.source === "LAB" ? null : await signedUrl("reports", r.file_path as string | null) };
 }
 
 const REPORT_COLUMNS = () => sql`id, title, source, file_path, lab_booking_id, uploaded_at, review_status, review_note,
   to_char(coalesce(report_date, (uploaded_at at time zone 'Asia/Kolkata')::date), 'YYYY-MM-DD') as report_day`;
+
+/** A patient's reports as the team sees them (their salesperson, admin): newest first, opened only through `file`. */
+export async function reportsOf(userId: number) {
+  return (await sql`select ${REPORT_COLUMNS()} from reports where user_id = ${userId} order by uploaded_at desc limit 20`).map(reportView);
+}
 
 patientRoutes.get("/reports", async (c) => {
   const me = await requirePatient(c);

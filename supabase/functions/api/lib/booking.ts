@@ -6,6 +6,7 @@ import type { TransactionSql } from "postgres";
 import type { sql } from "./db.ts";
 import { fail } from "./http.ts";
 import { atIst, dayWords } from "./hours.ts";
+import { addDoctor } from "./careTeam.ts";
 
 type Sql = TransactionSql | typeof sql;
 
@@ -96,4 +97,19 @@ export async function bookAppointment(tx: TransactionSql, args: {
       ${count > 0 ? "FOLLOW_UP" : "FIRST"}, ${args.reason?.trim() || null})
     returning id`;
   return { appointmentId: appt.id };
+}
+
+/**
+ * A consultation the team books for the patient (admin, the consultations desk, their salesperson), with no payment
+ * asked. A first consultation the patient paid for is now used; one booked before payment is the team's decision.
+ * A patient who already has doctors books only with them, so this doctor joins the team.
+ */
+export async function bookForPatient(tx: TransactionSql, args: {
+  patientId: number; slotId: number; doctorId: number; by: number; reason?: string | null;
+}): Promise<{ appointmentId: number }> {
+  const booked = await bookAppointment(tx, { patientId: args.patientId, slotId: args.slotId, reason: args.reason, prepaid: true });
+  await tx`update eligibility set consultation_used = true where user_id = ${args.patientId} and consultation_paid and not consultation_used`;
+  const [has] = await tx`select 1 from care_team_doctors where patient_id = ${args.patientId} limit 1`;
+  if (has) await addDoctor(tx, args.patientId, args.doctorId, args.by);
+  return booked;
 }

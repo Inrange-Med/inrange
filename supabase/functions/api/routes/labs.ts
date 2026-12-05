@@ -357,6 +357,26 @@ export async function refreshFromLab(row: Row): Promise<Row> {
   return saved;
 }
 
+/**
+ * Asks the lab about collections whose day has come and that we have not heard about in 3 minutes, so a missed
+ * webhook (the pickup, or the report) never leaves a ready report unseen: the scheduler every 5 minutes, admin's
+ * Reviews and a lead's page. It once asked only about samples marked collected, so a booking whose pickup webhook
+ * never came stayed "booked" and its report never arrived (4 Dec 2026). Bounded; a failure only means older status.
+ * ponytail: the oldest 8 a time; a booking the lab keeps failing on holds a place, raise the bound if that bites
+ */
+export async function refreshAtLab(patientId: number | null = null, limit = 8) {
+  const rows = await sql`
+    select b.id from lab_bookings b
+    where b.status in ('BOOKED', 'COLLECTOR_ASSIGNED', 'SAMPLE_COLLECTED', 'PROCESSING') and b.slot_date <= ${todayIST()}::date
+      and b.updated_at < now() - interval '3 minutes' ${patientId ? sql`and b.user_id = ${patientId}` : sql``}
+    order by b.updated_at limit ${limit}`;
+  await Promise.allSettled(rows.map(async ({ id }) => {
+    const [row] = await bookingQuery(sql, id);
+    if (row) await refreshFromLab(row);
+  }));
+  return rows.length;
+}
+
 labRoutes.post("/labs/bookings/:id/reschedule", async (c) => {
   const me = await requirePatient(c);
   const row = await ownedBooking(me.id, c.req.param("id"));
