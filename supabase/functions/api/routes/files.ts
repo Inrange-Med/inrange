@@ -3,7 +3,8 @@
 // Mounted at /api. Someone not allowed gets the same 404 as a file that does not exist.
 //   GET /files/reports/:id          a report: the patient, a doctor treating them, an admin, or the patient's own
 //                                   salesperson (4 Dec 2026: they go through the blood report with the lead)
-//   GET /files/lab-bookings/:id     a booking's lab report: the same people
+//   GET /files/lab-bookings/:id     a booking's lab report: the patient, a doctor treating them, or an admin (the
+//                                   same file is also a report, which their salesperson opens above)
 //   GET /files/prescriptions/:id    the current prescription: the patient or a doctor treating them; a draft's PDF: its
 //                                   doctor. A replaced one is never handed out (19 Nov 2026 call: once a new
 //                                   prescription is sent the old one is invalid; it is read in the app, not downloaded)

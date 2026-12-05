@@ -259,8 +259,8 @@ Why the report could not be found: the review list (`/admin`, Reviews) only hold
 and a lab report gets there by Redcliffe's webhook or by a refresh. The refresh ran only when someone opened Reviews,
 and only for samples already marked collected: a booking whose pickup webhook never came stayed "booked", was never
 asked about, and its report never arrived. Nothing showed reports on the lead's page or the patient's sheet, and
-Reviews carried no count. Now `refreshAtLab` (`routes/labs.ts`) asks about every booked collection whose day has come,
-from the scheduler every 5 minutes, Reviews, a lead's page and the admin patient review; the report shows on the lead's
+Reviews carried no count. Now `refreshAtLab` (`routes/labs.ts`) asks about every booked collection whose day has come
+(in the last 14 days), from the scheduler every 5 minutes, Reviews, a lead's page and the admin patient review; the report shows on the lead's
 page and the patient's sheet; the menu counts what waits. Not verified against the live data (no access from here):
 check the real lead's `lab_bookings` row (status, `report_path`) and `lab_booking_events` to confirm which webhook was
 missed.

@@ -127,7 +127,8 @@ adminRoutes.get("/admin/patients/:patientId/review", async (c) => {
   const patientId = intParam(c.req.param("patientId"), "patient");
   await refreshAtLab(patientId, 1);
   const [[review], reports] = await Promise.all([reviews(patientId), reportsOf(patientId)]);
-  await sql`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${me.id}, 'Viewed the blood reports (admin)')`;
+  await sql`insert into audit_log (patient_id, actor_id, action)
+            select ${patientId}, ${me.id}, 'Viewed the blood reports (admin)' where exists (select 1 from users where id = ${patientId})`;
   return ok(c, { review: review ?? null, reports });
 });
 

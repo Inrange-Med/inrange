@@ -475,7 +475,8 @@ async function bookable(patientId: number) {
   const why = stop ?? (opensOn && opensOn >= addDays(todayIST(), WEEK) ? followUpWords(opensOn) : null);
   const doctors = team.length ? team : await sql`select id::text as id, full_name as name from doctors where active order by full_name`;
   // for the audit line: what this booking goes ahead of
-  const early = [unreviewed && "before the report was reviewed", unpaid && "before payment"].filter(Boolean).join(" and ");
+  const early = [unreviewed && (el?.stage === "NOT_APPROVED" ? "with the report not approved" : "before the report was reviewed"),
+    unpaid && "before payment"].filter(Boolean).join(" and ");
   return { first, why, stop, notes, early, opensOn, doctors: doctors as unknown as { id: string; name: string }[] };
 }
 

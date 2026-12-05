@@ -362,12 +362,16 @@ export async function refreshFromLab(row: Row): Promise<Row> {
  * webhook (the pickup, or the report) never leaves a ready report unseen: the scheduler every 5 minutes, admin's
  * Reviews and a lead's page. It once asked only about samples marked collected, so a booking whose pickup webhook
  * never came stayed "booked" and its report never arrived (4 Dec 2026). Bounded; a failure only means older status.
+ * Only real lab bookings (never the mock's) collected in the last 14 days: a report comes within days, and an old
+ * stale row must not take a place every time.
  * ponytail: the oldest 8 a time; a booking the lab keeps failing on holds a place, raise the bound if that bites
  */
 export async function refreshAtLab(patientId: number | null = null, limit = 8) {
   const rows = await sql`
     select b.id from lab_bookings b
-    where b.status in ('BOOKED', 'COLLECTOR_ASSIGNED', 'SAMPLE_COLLECTED', 'PROCESSING') and b.slot_date <= ${todayIST()}::date
+    where b.status in ('BOOKED', 'COLLECTOR_ASSIGNED', 'SAMPLE_COLLECTED', 'PROCESSING')
+      and b.slot_date between ${todayIST()}::date - 14 and ${todayIST()}::date
+      and b.provider_booking_id is not null and b.provider_booking_id not like 'RC-MOCK%'
       and b.updated_at < now() - interval '3 minutes' ${patientId ? sql`and b.user_id = ${patientId}` : sql``}
     order by b.updated_at limit ${limit}`;
   await Promise.allSettled(rows.map(async ({ id }) => {

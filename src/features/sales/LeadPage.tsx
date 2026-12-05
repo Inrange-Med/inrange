@@ -1070,12 +1070,13 @@ export default function LeadPage({
               <h2 id="br-h" className={surfaceStyles.h2}>
                 Blood report
               </h2>
-              {/* paid, and the collection not booked (or booked, to move): the salesperson books it on the call */}
+              {/* paid, and the collection not booked (or booked, to move): the salesperson books it on the call
+                  (an admin here has the team's whole component, as on the patient's sheet) */}
               {bookTest && (
                 <PatientLabSection
                   key={`lab-${lead.id}-${lead.eligibilityStage}`}
                   patientId={lead.id}
-                  bookOnly
+                  bookOnly={!admin}
                   onChanged={reload}
                 />
               )}
