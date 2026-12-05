@@ -7,7 +7,7 @@
 //                                                       the report files, the plans, the prescribed medicines
 //   POST /sales/patients/:patientId/range-report/read   { reportId } the values off one report: from the lab
 //                                                       itself when it was our booking, else read from the file
-//   POST /sales/patients/:patientId/range-report        { age, heightCm, weightKg, values, planId, medicine }
+//   POST /sales/patients/:patientId/range-report        { age, heightCm, weightKg, values, planId, medicineId }
 //                                                       makes one -> { id }; the figures stay with the report
 //   POST /sales/range-reports/:id/send                  shares it with the patient (app, and WhatsApp)
 //   GET  /range-reports/mine                            the patient's own latest shared report, or null
@@ -44,16 +44,41 @@ const doctorOf = async (patientId: number) =>
       (select a.doctor_id from appointments a where a.patient_id = ${patientId} and a.status = 'Completed' order by a.id desc limit 1),
       (select t.doctor_id from care_team_doctors t where t.patient_id = ${patientId} order by t.added_at limit 1))`)[0] ?? null;
 
-/** The medicines on their current signed prescription: the only ones a report may name. */
-async function prescribed(patientId: number): Promise<string[]> {
-  const [rx] = await sql`select items from prescriptions where patient_id = ${patientId} and status = 'SIGNED'
-    order by coalesce(sent_at, signed_at) desc limit 1`;
-  const names = ((rx?.items ?? []) as Record<string, unknown>[])
-    .map((i) => [i.medicineName, i.strength].filter(Boolean).join(" ").trim()).filter(Boolean);
-  return [...new Set(names)];
+// Pricing sheet "With Medication" (5 Dec 2026), Step 2: one pen a month, stepped up month by month.
+const SCHEDULES: [brand: string, strengths: number[]][] = [
+  ["Wegovy FlexTouch", [0.25, 0.5, 1, 1.7, 2.4, 2.4]],
+  ["Ozempic", [0.25, 0.5, 1, 1, 1, 1]],
+  ["Mounjaro KwikPen", [2.5, 5, 7.5, 10, 12.5, 15]],
+];
+/**
+ * The medicine packs a report can be made with (Step 3 of the sheet): 3 or 6 months of one medicine, no longer than
+ * the programme, at the printed MRP of each month's pen (our pharmacy's list) and at the customer's price after the
+ * pack's discount (medicine_discounts: 13%, or 14% from 6 months). Nothing here is a cost or a margin.
+ */
+async function medicinePacks(planMonths: number) {
+  // one query after the other, and before the route's own batch: this ran inside a Promise.all at first and the
+  // request never answered on the deployed function (5 Dec 2026), so it stays plain
+  const brands = SCHEDULES.map(([brand]) => brand);
+  const pens = (await sql`select brand, strength, mrp_paise from medicines where active`)
+    .filter((p) => brands.includes(p.brand))
+    .map((p) => ({ brand: p.brand as string, strength: p.strength as string, mg: parseFloat(p.strength), paise: Number(p.mrp_paise) }));
+  const discounts = (await sql`select min_months, percent from medicine_discounts order by min_months desc`)
+    .map((d) => ({ min_months: Number(d.min_months), percent: Number(d.percent) }));
+  const packs = [];
+  for (const [brand, steps] of SCHEDULES)
+    for (const months of [3, 6].filter((m) => m <= planMonths)) {
+      const month = steps.slice(0, months).map((mg) => pens.find((p) => p.brand === brand && p.mg === mg));
+      if (month.some((p) => !p)) continue; // a strength our pharmacy does not list: no price to show, so no pack
+      // summed in paise and rounded once, as the sheet does (6 months of Mounjaro is 122,344, not 122,343)
+      const mrpRupees = Math.round(month.reduce((sum, p) => sum + p!.paise, 0) / 100);
+      const discountPercent = discounts.find((d) => d.min_months <= months)?.percent ?? 0;
+      packs.push({ id: `${brand}|${months}`, name: brand, months, doses: month.map((p) => p!.strength as string), mrpRupees,
+        priceRupees: Math.round(mrpRupees * (1 - discountPercent / 100)), discountPercent });
+    }
+  return packs;
 }
 
-const plans = () => sql`select id::text as id, name, duration_months as months, price_rupees as "priceRupees",
+const plans = () => sql`select id::text as id, name, duration_months as months, price_rupees as "priceRupees", mrp_rupees as "mrpRupees",
     doctor_consults as "doctorConsults", coach_calls as "coachCalls"
   from plans where active and price_rupees > 0 order by sort_order, duration_months`;
 
@@ -61,8 +86,9 @@ rangeReportRoutes.get("/sales/patients/:patientId/range-report", async (c) => {
   const x = await seller(c);
   const patientId = intParam(c.req.param("patientId"), "lead");
   const p = await customer(x, patientId);
-  const [me, doctor, medicines, planRows, reports, [last]] = await Promise.all([
-    profile(patientId), doctorOf(patientId), prescribed(patientId), plans(),
+  const medicines = await medicinePacks(12);
+  const [me, doctor, planRows, reports, [last]] = await Promise.all([
+    profile(patientId), doctorOf(patientId), plans(),
     sql`select id::text as id, coalesce(title, file_name, 'Report') as title, source,
         to_char(uploaded_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as "addedOn"
       from reports where user_id = ${patientId} and file_path is not null order by uploaded_at desc limit 6`,
@@ -76,6 +102,7 @@ rangeReportRoutes.get("/sales/patients/:patientId/range-report", async (c) => {
     // what was confirmed last time is where the next one starts
     values: (last?.input?.values ?? []) as Value[],
     planId: last?.input?.planId ?? null,
+    medicineId: last?.input?.medicineId ?? null,
     last: last ? { id: last.id, madeAt: last.madeAt, sent: last.sent } : null,
     canRead: readerLive() || redcliffeLive(),
     markers: MARKERS.map((m) => { const [low, high] = rangeOf(m, me.gender as Sex); return { code: m.code, name: m.name, unit: m.unit, group: m.group, low, high }; }),
@@ -116,23 +143,28 @@ rangeReportRoutes.post("/sales/patients/:patientId/range-report", async (c) => {
   const x = await seller(c);
   const patientId = intParam(c.req.param("patientId"), "lead");
   const p = await customer(x, patientId);
-  const b = await body<{ age?: number; heightCm?: number; weightKg?: number; values?: unknown; planId?: string; medicine?: string | null }>(c);
+  const b = await body<{ age?: number; heightCm?: number; weightKg?: number; values?: unknown; planId?: string; medicineId?: string | null }>(c);
   const age = Math.round(Number(b.age)), heightCm = Number(b.heightCm), weightKg = Number(b.weightKg);
   if (!(age >= 18 && age <= 90)) return fail(422, "Check the age: it must be between 18 and 90.");
   if (!(heightCm >= 120 && heightCm <= 220)) return fail(422, "Check the height: it must be between 120 and 220 cm.");
   if (!(weightKg >= 30 && weightKg <= 250)) return fail(422, "Check the weight: it must be between 30 and 250 kg.");
   const values = cleanValues(b.values);
   if (values.length < 3) return fail(422, "Add the blood test values first: at least three.");
-  const [plan] = (await plans()).filter((pl) => pl.id === String(b.planId));
+  const allPlansEarly = await plans();
+  const [plan] = allPlansEarly.filter((pl) => pl.id === String(b.planId));
   if (!plan) return fail(422, "Choose the programme.");
-  const medicine = b.medicine ? String(b.medicine) : null;
-  // a report never names a medicine the doctor has not prescribed
-  if (medicine && !(await prescribed(patientId)).includes(medicine)) return fail(422, "That medicine is not on their prescription.");
-
-  const [me, doctor] = await Promise.all([profile(patientId), doctorOf(patientId)]);
+  const allPlans = allPlansEarly;
+  const [medicine] = b.medicineId ? (await medicinePacks(plan.months as number)).filter((m) => m.id === String(b.medicineId)) : [null];
+  if (b.medicineId && !medicine) return fail(422, "Choose a medicine pack no longer than the programme.");
+  const [me, doctor, [lab]] = await Promise.all([profile(patientId), doctorOf(patientId),
+    sql`select 1 from reports where user_id = ${patientId} and lab_booking_id is not null limit 1`]);
+  const atHome = Boolean(lab);
   const data = buildReport({
     patient: { name: p.name, age, sex: (me.gender ?? null) as Sex, heightCm, weightKg },
-    values, plan: plan as never, medicine, doctor: doctor as never, counsellor: me.counsellor ?? null, madeOn: todayIST(),
+    values, plan: plan as never, otherMonths: allPlans.filter((pl) => pl.id !== plan.id).map((pl) => pl.months as number),
+    medicine: medicine ? { name: medicine.name, months: medicine.months, doses: medicine.doses, mrpRupees: medicine.mrpRupees,
+      priceRupees: medicine.priceRupees, discountPercent: medicine.discountPercent } : null,
+    doctor: doctor as never, counsellor: me.counsellor ?? null, atHome, madeOn: todayIST(),
   });
   // The figures confirmed on the call stay with this report (input). They are never written to the patient's profile:
   // the doctor reads age, height and weight from there, prescribes from the BMI and prints it on the prescription,
@@ -144,7 +176,7 @@ rangeReportRoutes.post("/sales/patients/:patientId/range-report", async (c) => {
       await tx`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${x.me.id}, ${`Range report made with figures the patient gave on the call: ${differs.join(", ")}. The profile was not changed.`})`;
     await tx`insert into audit_log (patient_id, actor_id, action) values (${patientId}, ${x.me.id}, 'Made a range report')`;
     return tx`insert into range_reports (patient_id, made_by, input, data)
-      values (${patientId}, ${x.me.id}, ${sql.json({ age, heightCm, weightKg, values, planId: plan.id, medicine } as never)}, ${sql.json(data as never)})
+      values (${patientId}, ${x.me.id}, ${sql.json({ age, heightCm, weightKg, values, planId: plan.id, medicineId: medicine?.id ?? null } as never)}, ${sql.json(data as never)})
       returning id::text as id`;
   });
   return ok(c, { id: row.id }, "Report made");

@@ -72,8 +72,34 @@ export type RangeReport = {
     months: number;
     priceRupees: number;
     lines: string[];
-    medicine: string | null;
+    /** the programme's printed price, when it is above what they pay */
+    mrpRupees?: number | null;
+    /** the medicine pack the plan is sold with (a name alone on reports made before 5 Dec 2026) */
+    medicine: ReportMedicine | string | null;
+    also?: string | null;
+    /** the programme and the medicine pack together */
+    total?: {
+      mrpRupees: number;
+      priceRupees: number;
+      saveRupees: number;
+      perMonthRupees: number;
+    };
   };
+  /** tests worth adding, from what the values suggest */
+  suggest?: { tests: string[]; text: string } | null;
+  /** the sample was collected at home through us */
+  atHome?: boolean;
+};
+
+/** A medicine pack as the customer is shown it: the printed MRP, their price after the pack's discount. */
+export type ReportMedicine = {
+  name: string;
+  months: number;
+  /** each month's strength, in order */
+  doses: string[];
+  mrpRupees: number;
+  priceRupees: number;
+  discountPercent: number;
 };
 
 export type RangeReportPage = {
@@ -96,13 +122,20 @@ export type RangeReportDraft = {
   weightKg: number | null;
   doctor: string | null;
   counsellor: string | null;
-  /** the medicines on their signed prescription */
-  medicines: string[];
-  plans: { id: string; name: string; months: number; priceRupees: number }[];
+  /** the medicine packs a report can be made with, at the customer's price */
+  medicines: (ReportMedicine & { id: string })[];
+  plans: {
+    id: string;
+    name: string;
+    months: number;
+    priceRupees: number;
+    mrpRupees: number | null;
+  }[];
   reports: { id: string; title: string; source: string; addedOn: string }[];
   /** the values confirmed last time */
   values: LabValue[];
   planId: string | null;
+  medicineId: string | null;
   last: { id: string; madeAt: string; sent: boolean } | null;
   /** a report can be read into the form (from the lab, or from the file) */
   canRead: boolean;
@@ -122,5 +155,5 @@ export type RangeReportForm = {
   weightKg: number;
   values: LabValue[];
   planId: string;
-  medicine: string | null;
+  medicineId: string | null;
 };

@@ -8,7 +8,7 @@
     2  Blood test values     filled in from the report where it can be read (the lab's own values for our
                              booking, else read off the file), and always checked line by line against the
                              report: a wrong number here is a wrong sentence to a patient
-    3  Programme             the plan to recommend, and a medicine only from their signed prescription
+    3  Programme             the plan to recommend, and the medicine the doctor named on the call, if any
   Then "Make the report" opens it, ready to share.
 */
 
@@ -83,11 +83,19 @@ function Form({
       ? draft.planId!
       : (draft.plans[0]?.id ?? ""),
   );
-  const [medicine, setMedicine] = useState("");
+  const [medicine, setMedicine] = useState(
+    draft.medicines.some((m) => m.id === draft.medicineId)
+      ? draft.medicineId!
+      : "",
+  );
   const [busy, setBusy] = useState<"read" | "make" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [readNote, setReadNote] = useState<string | null>(null);
 
+  const plan = draft.plans.find((x) => x.id === planId) ?? null;
+  // a medicine pack is never longer than the programme it goes with
+  const packs = draft.medicines.filter((m) => m.months <= (plan?.months ?? 0));
+  const pack = packs.find((m) => m.id === medicine) ?? null;
   const h = Number(heightCm);
   const w = Number(weightKg);
   const bmi = h >= 120 && w >= 30 ? (w / (h / 100) ** 2).toFixed(1) : null;
@@ -149,7 +157,7 @@ function Form({
         weightKg: w,
         values,
         planId,
-        medicine: medicine || null,
+        medicineId: pack?.id ?? null,
       });
       router.push(`/range-report/${id}`);
     } catch (caught) {
@@ -358,35 +366,44 @@ function Form({
             >
               {draft.plans.map((plan) => (
                 <option key={plan.id} value={plan.id}>
-                  {plan.months} {plan.months === 1 ? "month" : "months"},{" "}
+                  {plan.months} {plan.months === 1 ? "month" : "months"}:{" "}
                   {formatRupees(plan.priceRupees)}
+                  {plan.mrpRupees && plan.mrpRupees > plan.priceRupees
+                    ? ` (MRP ${formatRupees(plan.mrpRupees)})`
+                    : ""}
                 </option>
               ))}
             </select>
           </label>
-          {draft.medicines.length ? (
-            <label className={p.field}>
-              Medicine
-              <select
-                className={s.input}
-                value={medicine}
-                onChange={(e) => setMedicine(e.target.value)}
-              >
-                <option value="">Without medicine</option>
-                {draft.medicines.map((name) => (
-                  <option key={name} value={name}>
-                    With {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <p className={surfaceStyles.muted}>
-              Without medicine: {draft.doctor ?? "their doctor"} has not
-              prescribed one. A report names a medicine only from the signed
-              prescription.
+          <label className={p.field}>
+            Medicine the doctor named
+            <select
+              className={s.input}
+              value={packs.some((m) => m.id === medicine) ? medicine : ""}
+              onChange={(e) => setMedicine(e.target.value)}
+            >
+              <option value="">Without medicine</option>
+              {packs.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}, {m.months} months: {formatRupees(m.priceRupees)}{" "}
+                  (MRP {formatRupees(m.mrpRupees)})
+                </option>
+              ))}
+            </select>
+          </label>
+          {plan && (
+            <p className={`${p.big} num`}>
+              They pay{" "}
+              {formatRupees(plan.priceRupees + (pack?.priceRupees ?? 0))}
+              {(plan.mrpRupees ?? 0) + (pack?.mrpRupees ?? 0) >
+                plan.priceRupees + (pack?.priceRupees ?? 0) &&
+                `, MRP ${formatRupees((plan.mrpRupees ?? plan.priceRupees) + (pack?.mrpRupees ?? 0))}`}
             </p>
           )}
+          <p className={surfaceStyles.muted}>
+            Pick the medicine the doctor said on the call. A pack is one pen a
+            month, stepped up month by month, and no longer than the programme.
+          </p>
         </section>
 
         {problem && (

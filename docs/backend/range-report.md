@@ -25,8 +25,13 @@ sample ("Range Report.pdf", 2 Dec 2026) is the design.
    reads the PDF or photo (needs `ANTHROPIC_API_KEY`). Without either the values are typed. In every case
    the salesperson checks each line against the report before going on. A value's normal range is the
    one printed on the report; left empty, ours is used.
-3. **Programme.** The plan to recommend, and "with medicine" only for a medicine on the patient's current
-   signed prescription. A report never names a medicine the doctor has not prescribed.
+3. **Programme.** The plan to recommend, and the medicine the doctor named on the call, as a pack of 3 or 6
+   months no longer than the programme (5 Dec 2026 call: the counsellor is on the consultation and hears it; a
+   prescription is not needed first). Prices are the pricing sheet's customer side only: the programme's MRP
+   and price (`plans.mrp_rupees`, `price_rupees`), the pack's printed MRP (one pen a month on the usual
+   step-up, `medicines.mrp_paise`) and its price after the pack's discount (`medicine_discounts`: 13%, 14% from
+   6 months). The report shows the MRP struck through, what they pay, what they save and about how much a
+   month. No cost, floor or margin is read or sent anywhere.
 4. **Make the report** stores it and opens it. **Share** lets the patient open it and queues the WhatsApp
    message (`range_report_ready`, whatsapp.md). **Save as PDF** prints it to A4.
 
@@ -70,7 +75,10 @@ values, HOMA-IR 4.8, TyG 9.18, atherogenic index 0.32, remnant 37, weight target
 - **Privacy:** from this call on a salesperson sees their own leads' lab values. Every opening of the form,
   every read of a report and every opening of a report by staff is written to `audit_log`. No lab value goes
   to WhatsApp: the message links to the signed-in app.
-- **The notes are labelled "From your care team", not "Doctor's note".** The call asked for the wording to be
+- **Layout (5 Dec 2026): the client's PDF, sheet for sheet**, with its numbered sections, "Doctor's note" labels and
+  the doctor's line on the care team sheet, as the client asked. These words are fixed text, not written by the
+  patient's doctor: counsel and each doctor should agree to them.
+- **Superseded:** the notes were first labelled "From your care team", not "Doctor's note". The call asked for the wording to be
   shown as the doctor's. Nothing here is written by the patient's doctor, and telling a patient it was is
   the kind of claim counsel and the NMC rules would strike. It is one label in `RangeReportView.tsx`.
 - **To confirm:** the medical lead signs off every sentence and default range in `lib/rangeReport.ts`; counsel
